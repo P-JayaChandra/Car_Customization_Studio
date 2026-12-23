@@ -15,6 +15,13 @@ const defaultConfig={
 let config={...defaultConfig};
 const EXTERIOR_TABS=[["paint","PAINT"],["trim","TRIM"],["wheels","WHEELS"],["glass","GLASS"],["lights","LIGHTS"]];
 const INTERIOR_TABS=[["seats","SEATS"],["cabin","CABIN"],["carpet","CARPET"],["carbon","CARBON"]];
+const LED_TABS=[["place","ADD LED"],["manage","INSTALLED"]];
+let xrayGlass=false;
+let placingLed=false;
+let ledCounter=0;
+let ledDraft={label:"Custom LED",color:"#00f0ff",shape:"spot",size:18,intensity:0.95,effect:"pulse"};
+let installedLeds=[];
+let pulseTimer=null;
 const defaultUrl="/assets/cars/coupe.glb";
 function hexRgb(hex){return [1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255)}
 function materials(){return viewer.model?.materials||[]}
@@ -85,10 +92,163 @@ function applyTrim(quiet=false){
 function applyGlass(quiet=false){
  if(!viewer.model)return 0;
  const targets=findGlassMaterials();
- const count=setPbrColor(targets,config.glassTint,Number(config.glassOpacity));
- if(!quiet)$("#notice").textContent=count?`Glass tint applied to ${count} material(s).`:"No glass material names found. This model may use combined materials.";
+ const alpha=xrayGlass?0.12:Number(config.glassOpacity);
+ let count=0;
+ for(const m of targets){
+  try{
+   if(typeof m.setAlphaMode==="function")m.setAlphaMode("BLEND");
+   m.pbrMetallicRoughness.setBaseColorFactor([...hexRgb(config.glassTint),alpha]);
+   count++;
+  }catch(e){}
+ }
+ if(!quiet)$("#notice").textContent=count?(xrayGlass?`Clear glass enabled on ${count} window material(s) so interior parts are fully visible.`:`Glass tint applied to ${count} material(s).`):"No glass material names found. This model may use combined materials.";
  return count;
 }
+function setXrayGlass(enabled,announce=true){
+ xrayGlass=Boolean(enabled);
+ const btn=$("#xrayToggle");
+ if(btn){btn.classList.toggle("active",xrayGlass);btn.setAttribute("aria-pressed",String(xrayGlass));btn.textContent=xrayGlass?"RESTORE GLASS":"CLEAR GLASS";}
+ applyGlass(!announce);
+}
+function pulseMaterials(mats){
+ if(!mats?.length)return;
+ if(pulseTimer){clearTimeout(pulseTimer);pulseTimer=null;}
+ const saved=mats.map(m=>{
+  try{return {m,factor:Array.from(m.emissiveFactor||[0,0,0])};}catch(e){return null;}
+ }).filter(Boolean);
+ for(const item of saved){try{item.m.setEmissiveFactor([0.55,0.65,0.22]);}catch(e){}}
+ pulseTimer=setTimeout(()=>{
+  for(const item of saved){try{item.m.setEmissiveFactor(item.factor);}catch(e){}}
+  pulseTimer=null;
+ },420);
+}
+function modelDimensions(){
+ try{
+  const center=viewer.getBoundingBoxCenter?.();
+  const size=viewer.getDimensions?.();
+  if(center&&size)return {c:center,s:size};
+ }catch(e){}
+ return {c:{x:0,y:0.55,z:0},s:{x:2.0,y:1.25,z:4.4}};
+}
+function focusInteriorPart(part){
+ if(!xrayGlass)setXrayGlass(true,false);
+ const {c,s}=modelDimensions();
+ const yBase=c.y;
+ const views={
+  cockpit:{target:`${c.x.toFixed(3)}m ${(yBase+s.y*0.14).toFixed(3)}m ${c.z.toFixed(3)}m`,orbit:"122deg 68deg 2.35m",fov:"38deg",mats:[...findSeatMaterials(),...findCabinMaterials()]},
+  seats:{target:`${c.x.toFixed(3)}m ${(yBase+s.y*0.12).toFixed(3)}m ${(c.z-s.z*0.04).toFixed(3)}m`,orbit:"68deg 54deg 2.1m",fov:"34deg",mats:findSeatMaterials()},
+  cabin:{target:`${c.x.toFixed(3)}m ${(yBase+s.y*0.18).toFixed(3)}m ${(c.z+s.z*0.08).toFixed(3)}m`,orbit:"205deg 60deg 2.2m",fov:"34deg",mats:findCabinMaterials()},
+  carpet:{target:`${c.x.toFixed(3)}m ${(yBase-s.y*0.18).toFixed(3)}m ${(c.z+s.z*0.04).toFixed(3)}m`,orbit:"90deg 46deg 2.0m",fov:"36deg",mats:findCarpetMaterials()},
+  carbon:{target:`${c.x.toFixed(3)}m ${(yBase+s.y*0.12).toFixed(3)}m ${(c.z+s.z*0.03).toFixed(3)}m`,orbit:"155deg 52deg 2.0m",fov:"32deg",mats:findCarbonMaterials()}
+ };
+ const v=views[part]||views.cockpit;
+ viewer.cameraTarget=v.target;
+ viewer.cameraOrbit=v.orbit;
+ viewer.fieldOfView=v.fov;
+ viewer.jumpCameraToGoal();
+ if(v.mats?.length)pulseMaterials(v.mats);
+ $("#notice").textContent=`Focused on ${part.toUpperCase()} with clear glass enabled. Highlight pulsed on matching 3D parts.`;
+}
+function renderLedHotspots(){
+ viewer.querySelectorAll(".led-hotspot").forEach(el=>el.remove());
+ for(const led of installedLeds){
+  const el=document.createElement("button");
+  el.type="button";
+  el.className=`led-hotspot shape-${led.shape} effect-${led.effect}${led.enabled?"":" is-off"}`;
+  el.setAttribute("slot",`hotspot-${led.id}`);
+  el.setAttribute("data-position",`${led.position.x.toFixed(4)}m ${led.position.y.toFixed(4)}m ${led.position.z.toFixed(4)}m`);
+  el.setAttribute("data-normal",`${led.normal.x.toFixed(4)} ${led.normal.y.toFixed(4)} ${led.normal.z.toFixed(4)}`);
+  el.style.setProperty("--led-color",led.color);
+  el.style.setProperty("--led-size",`${led.size}px`);
+  el.style.setProperty("--led-opacity",String(led.intensity));
+  el.title=`${led.label} (${led.shape}, ${led.effect})`;
+  el.addEventListener("click",e=>{
+   if(placingLed)return;
+   e.stopPropagation();
+   led.enabled=!led.enabled;
+   renderLedHotspots();
+   if(currentMode==="leds"&&currentTab==="manage")setTab("manage");
+  });
+  viewer.appendChild(el);
+ }
+}
+function addLed(position,normal,overrides={}){
+ ledCounter+=1;
+ const led={
+  id:`led-${Date.now().toString(36)}-${ledCounter}`,
+  label:overrides.label||`${ledDraft.shape.toUpperCase()} LED #${ledCounter}`,
+  color:overrides.color||ledDraft.color,
+  shape:overrides.shape||ledDraft.shape,
+  size:Number(overrides.size??ledDraft.size),
+  intensity:Number(overrides.intensity??ledDraft.intensity),
+  effect:overrides.effect||ledDraft.effect,
+  enabled:true,
+  position,
+  normal
+ };
+ installedLeds.push(led);
+ renderLedHotspots();
+ updateZoneStatus();
+ return led;
+}
+function addLedKit(kit){
+ const {c,s}=modelDimensions();
+ const floorY=c.y-s.y*0.44;
+ const kits={
+  underglow:[
+   {label:"Underglow Front",shape:"strip",size:28,pos:{x:c.x,y:floorY,z:c.z+s.z*0.42},n:{x:0,y:-1,z:0}},
+   {label:"Underglow Rear",shape:"strip",size:28,pos:{x:c.x,y:floorY,z:c.z-s.z*0.42},n:{x:0,y:-1,z:0}},
+   {label:"Underglow Left",shape:"underglow",size:26,pos:{x:c.x-s.x*0.44,y:floorY,z:c.z},n:{x:0,y:-1,z:0}},
+   {label:"Underglow Right",shape:"underglow",size:26,pos:{x:c.x+s.x*0.44,y:floorY,z:c.z},n:{x:0,y:-1,z:0}}
+  ],
+  cabin:[
+   {label:"Dash Ambient Strip",shape:"strip",size:18,pos:{x:c.x,y:c.y+s.y*0.08,z:c.z+s.z*0.14},n:{x:0,y:0.6,z:-0.8}},
+   {label:"Footwell Left",shape:"spot",size:18,pos:{x:c.x-s.x*0.2,y:c.y-s.y*0.22,z:c.z+s.z*0.1},n:{x:0,y:1,z:0}},
+   {label:"Footwell Right",shape:"spot",size:18,pos:{x:c.x+s.x*0.2,y:c.y-s.y*0.22,z:c.z+s.z*0.1},n:{x:0,y:1,z:0}},
+   {label:"Starlight Roof Center",shape:"pin",size:16,pos:{x:c.x,y:c.y+s.y*0.34,z:c.z-s.z*0.02},n:{x:0,y:-1,z:0}}
+  ],
+  grille:[
+   {label:"Grille Light Bar",shape:"strip",size:24,pos:{x:c.x,y:c.y-s.y*0.18,z:c.z+s.z*0.48},n:{x:0,y:0,z:1}},
+   {label:"DRL Accent Left",shape:"spot",size:14,pos:{x:c.x-s.x*0.34,y:c.y-s.y*0.06,z:c.z+s.z*0.44},n:{x:-0.2,y:0.1,z:1}},
+   {label:"DRL Accent Right",shape:"spot",size:14,pos:{x:c.x+s.x*0.34,y:c.y-s.y*0.06,z:c.z+s.z*0.44},n:{x:0.2,y:0.1,z:1}}
+  ],
+  wheelwells:[
+   {label:"Rock Light FL",shape:"spot",size:18,pos:{x:c.x-s.x*0.4,y:c.y-s.y*0.18,z:c.z+s.z*0.28},n:{x:-1,y:-0.3,z:0}},
+   {label:"Rock Light FR",shape:"spot",size:18,pos:{x:c.x+s.x*0.4,y:c.y-s.y*0.18,z:c.z+s.z*0.28},n:{x:1,y:-0.3,z:0}},
+   {label:"Rock Light RL",shape:"spot",size:18,pos:{x:c.x-s.x*0.4,y:c.y-s.y*0.18,z:c.z-s.z*0.28},n:{x:-1,y:-0.3,z:0}},
+   {label:"Rock Light RR",shape:"spot",size:18,pos:{x:c.x+s.x*0.4,y:c.y-s.y*0.18,z:c.z-s.z*0.28},n:{x:1,y:-0.3,z:0}}
+  ]
+ };
+ const items=kits[kit]||[];
+ for(const item of items)addLed(item.pos,item.n,{label:item.label,shape:item.shape,size:item.size});
+ if(kit==="cabin"&&!xrayGlass)setXrayGlass(true,false);
+ $("#notice").textContent=`Added ${items.length} LED(s) from the ${kit.toUpperCase()} kit. Switch to INSTALLED to toggle or edit them.`;
+}
+function setPlacementMode(active){
+ placingLed=Boolean(active);
+ $("#viewerWrap")?.classList.toggle("placing-led",placingLed);
+ const banner=$("#placementBanner");if(banner)banner.hidden=!placingLed;
+ const btn=$("#placeLedToggle");
+ if(btn){btn.classList.toggle("active",placingLed);btn.textContent=placingLed?"STOP PLACING (ESC)":"CLICK CAR TO PLACE LED";}
+ if(placingLed)$("#notice").textContent="Placement mode ON: click any spot directly on the 3D car model to attach an LED light.";
+}
+viewer.addEventListener("click",e=>{
+ if(!placingLed)return;
+ if(typeof viewer.positionAndNormalFromPoint!=="function"){
+  $("#notice").textContent="Your browser/viewer build does not support 3D surface picking. Use the Quick Kit buttons instead.";
+  return;
+ }
+ const hit=viewer.positionAndNormalFromPoint(e.clientX,e.clientY);
+ if(!hit){
+  $("#notice").textContent="Missed the car surface — click directly on the body, wheels, glass, grille, or interior.";
+  return;
+ }
+ const added=addLed(
+  {x:hit.position.x,y:hit.position.y,z:hit.position.z},
+  {x:hit.normal.x,y:hit.normal.y,z:hit.normal.z}
+ );
+ $("#notice").textContent=`Placed "${added.label}" at (${added.position.x.toFixed(2)}, ${added.position.y.toFixed(2)}, ${added.position.z.toFixed(2)}). Click another spot or press ESC.`;
+});
 function applyWheels(quiet=false){
  if(!viewer.model)return 0;
  const rimCount=setPbrColor(findWheelMaterials(),config.wheelColor,1,config.wheelMetallic,config.wheelRoughness);
@@ -141,6 +301,11 @@ function swatchRow(targetId,colors){
 function updateZoneStatus(){
  const host=$("#zoneStatus");if(!host)return;
  if(!viewer.model){host.className="zone-status";host.textContent="Loading model materials…";return;}
+ if(currentMode==="leds"){
+  host.className="zone-status supported";
+  host.textContent=`LED Studio active · ${installedLeds.length} custom LED(s) installed. Emissive surface emitters orbit in 3D space (no ray-traced light bounce).`;
+  return;
+ }
  if(currentMode==="exterior"){
   const parts=[
    findBodyMaterials().length?"Paint":null,
@@ -160,7 +325,7 @@ function updateZoneStatus(){
   ].filter(Boolean);
   host.className=parts.length?"zone-status supported":"zone-status";
   if(parts.length){
-   host.innerHTML=`Interior editable: <b>${escapeHtml(parts.join(" · "))}</b>`;
+   host.innerHTML=`Interior editable: <b>${escapeHtml(parts.join(" · "))}</b>${xrayGlass?" · Clear glass ON":""}`;
   }else{
    host.innerHTML=`This preview is an exterior shell with no separate cabin materials.<button type="button" id="loadFerrariInterior">LOAD FERRARI 458 (FULL INTERIOR)</button>`;
    $("#loadFerrariInterior")?.addEventListener("click",()=>{
@@ -172,19 +337,23 @@ function updateZoneStatus(){
 }
 function renderTabs(){
  const host=$("#tabs");if(!host)return;
- const list=currentMode==="interior"?INTERIOR_TABS:EXTERIOR_TABS;
+ const list=currentMode==="interior"?INTERIOR_TABS:currentMode==="leds"?LED_TABS:EXTERIOR_TABS;
  host.classList.toggle("interior-tabs",currentMode==="interior");
+ host.style.gridTemplateColumns=`repeat(${list.length},1fr)`;
  host.innerHTML=list.map(([id,label])=>`<button type="button" class="tab ${id===currentTab?"active":""}" data-tab="${id}">${label}</button>`).join("");
  host.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>setTab(b.dataset.tab)));
 }
 function setMode(mode){
- currentMode=mode==="interior"?"interior":"exterior";
+ currentMode=mode==="interior"?"interior":mode==="leds"?"leds":"exterior";
+ if(currentMode!=="leds"&&placingLed)setPlacementMode(false);
+ if(currentMode==="interior"&&!xrayGlass)setXrayGlass(true,false);
+ if(currentMode==="exterior"&&xrayGlass)setXrayGlass(false,false);
  document.querySelectorAll("#modeSwitch .mode-btn").forEach(b=>{
   const active=b.dataset.mode===currentMode;
   b.classList.toggle("active",active);
   b.setAttribute("aria-selected",String(active));
  });
- const allowed=(currentMode==="interior"?INTERIOR_TABS:EXTERIOR_TABS).map(([id])=>id);
+ const allowed=(currentMode==="interior"?INTERIOR_TABS:currentMode==="leds"?LED_TABS:EXTERIOR_TABS).map(([id])=>id);
  if(!allowed.includes(currentTab))currentTab=allowed[0];
  renderTabs();
  updateZoneStatus();
@@ -200,10 +369,12 @@ function setTab(tab){
   wheels:`<div class="control-block"><label>RIM / ALLOY COLOUR</label><div class="color-line"><input type="color" id="wheelColor" value="${config.wheelColor}"><span id="wheelColorHex">${config.wheelColor.toUpperCase()}</span></div>${swatchRow("wheelColor",[["#171a20","Stealth Black"],["#c9cfd6","Alloy Silver"],["#5d646e","Gunmetal"],["#947144","Bronze"],["#cfa63b","Rally Gold"]])}</div><div class="control-block"><label>TYRE RUBBER</label><div class="color-line"><input type="color" id="tyreColor" value="${config.tyreColor}"><span id="tyreColorHex">${config.tyreColor.toUpperCase()}</span></div></div><div class="control-block"><label class="range-label"><span>RIM ROUGHNESS</span><b id="wheelRoughnessVal">${Number(config.wheelRoughness).toFixed(2)}</b></label><input id="wheelRoughness" type="range" min="0" max="1" step=".01" value="${config.wheelRoughness}"></div>`,
   glass:`<div class="control-block"><label>WINDOW TINT</label><div class="color-line"><input type="color" id="glassTint" value="${config.glassTint}"><span id="glassTintHex">${config.glassTint.toUpperCase()}</span></div>${swatchRow("glassTint",[["#9ec0d9","Clear Sky"],["#6d8296","Factory Tint"],["#2b333d","Smoked"],["#0e1116","Limo Black"],["#2e5446","Emerald UV"]])}</div><div class="control-block"><label class="range-label"><span>TINT OPACITY</span><b id="glassOpacityVal">${Math.round(config.glassOpacity*100)}%</b></label><input id="glassOpacity" type="range" min="0.2" max="0.95" step=".05" value="${config.glassOpacity}"></div>`,
   lights:`<div class="control-block"><label>HEADLIGHTS / DRL</label><div class="color-line"><input type="color" id="headlightColor" value="${config.headlightColor}"><span id="headlightColorHex">${config.headlightColor.toUpperCase()}</span></div>${swatchRow("headlightColor",[["#f5f9ff","Xenon White"],["#93d5ff","Ice Blue"],["#ffd166","Warm Amber"],["#d8f36a","Track Lime"]])}</div><div class="control-block"><label>TAILLIGHTS</label><div class="color-line"><input type="color" id="taillightColor" value="${config.taillightColor}"><span id="taillightColorHex">${config.taillightColor.toUpperCase()}</span></div>${swatchRow("taillightColor",[["#cc1d24","Factory Red"],["#7a0e16","Cherry"],["#2d2426","Smoked Dark"]])}</div><p class="hint">Applies to separate headlight, projector, and taillight materials.</p>`,
-  seats:`<div class="control-block"><label>SEAT / LEATHER COLOUR</label><div class="color-line"><input type="color" id="seatColor" value="${config.seatColor}"><span id="seatColorHex">${config.seatColor.toUpperCase()}</span></div>${swatchRow("seatColor",[["#1b1d22","Obsidian"],["#8f1d24","Racing Red"],["#8c5a32","Saddle Tan"],["#b88952","Cognac"],["#e8dfd2","Ivory"],["#1f3554","Navy"]])}</div><div class="control-block"><label class="range-label"><span>LEATHER FINISH (MATTE ↔ GLOSS)</span><b id="seatRoughnessVal">${Number(config.seatRoughness).toFixed(2)}</b></label><input id="seatRoughness" type="range" min="0.25" max="0.95" step=".01" value="${config.seatRoughness}"></div><button type="button" class="secondary-btn" id="jumpInteriorCam">ZOOM TO COCKPIT</button>`,
-  cabin:`<div class="control-block"><label>DASHBOARD / DARK TRIM</label><div class="color-line"><input type="color" id="cabinColor" value="${config.cabinColor}"><span id="cabinColorHex">${config.cabinColor.toUpperCase()}</span></div>${swatchRow("cabinColor",[["#20242b","Charcoal"],["#121417","Jet Black"],["#3b2b20","Espresso"],["#242d3b","Slate Blue"]])}</div><div class="control-block"><label>UPPER CABIN / LIGHT TRIM</label><div class="color-line"><input type="color" id="cabinAccentColor" value="${config.cabinAccentColor}"><span id="cabinAccentColorHex">${config.cabinAccentColor.toUpperCase()}</span></div></div><button type="button" class="secondary-btn" id="jumpInteriorCam">ZOOM TO COCKPIT</button>`,
-  carpet:`<div class="control-block"><label>CARPET &amp; FLOOR MATS</label><div class="color-line"><input type="color" id="carpetColor" value="${config.carpetColor}"><span id="carpetColorHex">${config.carpetColor.toUpperCase()}</span></div>${swatchRow("carpetColor",[["#181a1f","Black"],["#3a3d42","Graphite"],["#5c1c22","Crimson"],["#5e4631","Mocha"]])}</div><button type="button" class="secondary-btn" id="jumpInteriorCam">ZOOM TO COCKPIT</button>`,
-  carbon:`<div class="control-block"><label>CARBON / CONSOLE ACCENT</label><div class="color-line"><input type="color" id="carbonColor" value="${config.carbonColor}"><span id="carbonColorHex">${config.carbonColor.toUpperCase()}</span></div>${swatchRow("carbonColor",[["#22262e","Raw Carbon"],["#14161a","Forged Black"],["#3f4652","Titanium Weave"],["#6b1d24","Red Carbon"]])}</div><div class="control-block"><label class="range-label"><span>CARBON CLEARCOAT ROUGHNESS</span><b id="carbonRoughnessVal">${Number(config.carbonRoughness).toFixed(2)}</b></label><input id="carbonRoughness" type="range" min="0.1" max="0.9" step=".01" value="${config.carbonRoughness}"></div>`
+  seats:`<div class="control-block"><label>SEAT / LEATHER COLOUR</label><div class="color-line"><input type="color" id="seatColor" value="${config.seatColor}"><span id="seatColorHex">${config.seatColor.toUpperCase()}</span></div>${swatchRow("seatColor",[["#1b1d22","Obsidian"],["#8f1d24","Racing Red"],["#8c5a32","Saddle Tan"],["#b88952","Cognac"],["#e8dfd2","Ivory"],["#1f3554","Navy"]])}</div><div class="control-block"><label class="range-label"><span>LEATHER FINISH (MATTE ↔ GLOSS)</span><b id="seatRoughnessVal">${Number(config.seatRoughness).toFixed(2)}</b></label><input id="seatRoughness" type="range" min="0.25" max="0.95" step=".01" value="${config.seatRoughness}"></div><div class="cam-grid"><button type="button" class="secondary-btn" data-focus="seats">FOCUS SEATS</button><button type="button" class="secondary-btn" data-focus="cockpit">COCKPIT</button></div><p class="part-focus-note">Clear glass turns on automatically in Interior mode so you can inspect seats &amp; steering wheel clearly.</p>`,
+  cabin:`<div class="control-block"><label>DASHBOARD / DARK TRIM</label><div class="color-line"><input type="color" id="cabinColor" value="${config.cabinColor}"><span id="cabinColorHex">${config.cabinColor.toUpperCase()}</span></div>${swatchRow("cabinColor",[["#20242b","Charcoal"],["#121417","Jet Black"],["#3b2b20","Espresso"],["#242d3b","Slate Blue"]])}</div><div class="control-block"><label>UPPER CABIN / LIGHT TRIM</label><div class="color-line"><input type="color" id="cabinAccentColor" value="${config.cabinAccentColor}"><span id="cabinAccentColorHex">${config.cabinAccentColor.toUpperCase()}</span></div></div><div class="cam-grid"><button type="button" class="secondary-btn" data-focus="cabin">FOCUS DASH</button><button type="button" class="secondary-btn" data-focus="cockpit">COCKPIT</button></div>`,
+  carpet:`<div class="control-block"><label>CARPET &amp; FLOOR MATS</label><div class="color-line"><input type="color" id="carpetColor" value="${config.carpetColor}"><span id="carpetColorHex">${config.carpetColor.toUpperCase()}</span></div>${swatchRow("carpetColor",[["#181a1f","Black"],["#3a3d42","Graphite"],["#5c1c22","Crimson"],["#5e4631","Mocha"]])}</div><div class="cam-grid"><button type="button" class="secondary-btn" data-focus="carpet">FOCUS FLOOR</button><button type="button" class="secondary-btn" data-focus="cockpit">COCKPIT</button></div>`,
+  carbon:`<div class="control-block"><label>CARBON / CONSOLE ACCENT</label><div class="color-line"><input type="color" id="carbonColor" value="${config.carbonColor}"><span id="carbonColorHex">${config.carbonColor.toUpperCase()}</span></div>${swatchRow("carbonColor",[["#22262e","Raw Carbon"],["#14161a","Forged Black"],["#3f4652","Titanium Weave"],["#6b1d24","Red Carbon"]])}</div><div class="control-block"><label class="range-label"><span>CARBON CLEARCOAT ROUGHNESS</span><b id="carbonRoughnessVal">${Number(config.carbonRoughness).toFixed(2)}</b></label><input id="carbonRoughness" type="range" min="0.1" max="0.9" step=".01" value="${config.carbonRoughness}"></div><div class="cam-grid"><button type="button" class="secondary-btn" data-focus="carbon">FOCUS CONSOLE</button><button type="button" class="secondary-btn" data-focus="cockpit">COCKPIT</button></div>`,
+  place:`<div class="control-block"><label>LED STYLE</label><select id="ledShape"><option value="spot">Spot / Rock Light</option><option value="strip">Ambient / LED Strip</option><option value="underglow">Underglow Halo</option><option value="pin">Starlight / Pin LED</option></select></div><div class="control-block"><label>LED COLOUR</label><div class="color-line"><input type="color" id="ledColor" value="${ledDraft.color}"><span id="ledColorHex">${ledDraft.color.toUpperCase()}</span></div>${swatchRow("ledColor",[["#00f0ff","Cyber Cyan"],["#d8f36a","Acid Lime"],["#ff2a4b","Laser Red"],["#9b5cff","Ultraviolet"],["#f5f9ff","Ice White"],["#ffaa22","Amber"],["#ff4fd8","Hot Pink"],["#2962ff","Cobalt Blue"]])}</div><div class="control-block"><label>EFFECT</label><select id="ledEffect"><option value="solid">Solid</option><option value="pulse">Pulse</option><option value="breathe">Breathe</option><option value="rainbow">Rainbow Cycle</option><option value="strobe">Strobe</option></select></div><div class="control-block"><label class="range-label"><span>SIZE</span><b id="ledSizeVal">${ledDraft.size}px</b></label><input id="ledSize" type="range" min="8" max="48" step="1" value="${ledDraft.size}"></div><div class="control-block"><label class="range-label"><span>BRIGHTNESS</span><b id="ledIntensityVal">${Math.round(ledDraft.intensity*100)}%</b></label><input id="ledIntensity" type="range" min="0.25" max="1" step="0.05" value="${ledDraft.intensity}"></div><button type="button" class="primary-btn place-led-btn ${placingLed?"active":""}" id="placeLedToggle">${placingLed?"STOP PLACING (ESC)":"CLICK CAR TO PLACE LED"}</button><div class="control-block"><label>QUICK LIGHTING KITS</label><div class="preset-kit-grid"><button type="button" class="kit-btn" data-kit="underglow">+ UNDERGLOW</button><button type="button" class="kit-btn" data-kit="cabin">+ CABIN AMBIENT</button><button type="button" class="kit-btn" data-kit="grille">+ GRILLE BAR</button><button type="button" class="kit-btn" data-kit="wheelwells">+ WHEEL WELLS</button></div></div>`,
+  manage:`${installedLeds.length?`<div class="led-list">${installedLeds.map(l=>`<div class="led-item"><span class="led-item-dot" style="background:${escapeHtml(l.color)}"></span><div class="led-item-meta"><b>${escapeHtml(l.label)}</b><span>${escapeHtml(l.shape)} · ${escapeHtml(l.effect)} · ${l.enabled?"ON":"OFF"}</span></div><div class="led-item-actions"><button type="button" class="led-mini-btn" data-led-toggle="${escapeHtml(l.id)}">${l.enabled?"OFF":"ON"}</button><button type="button" class="led-mini-btn" data-led-focus="${escapeHtml(l.id)}">VIEW</button><button type="button" class="led-mini-btn" data-led-del="${escapeHtml(l.id)}">✕</button></div></div>`).join("")}</div><button type="button" class="secondary-btn" id="allLedsOn">TURN ALL ON</button><button type="button" class="secondary-btn" id="clearLedsBtn">CLEAR ALL LEDS</button>`:`<p class="hint">No custom LEDs placed yet. Open <b>ADD LED</b> to click any spot on the car or drop in a quick lighting kit.</p>`}`
  };
  $("#tabContent").innerHTML=panels[tab]||panels.paint;
  const colorApply={
@@ -260,17 +431,37 @@ function setTab(tab){
   });
  }
  $("#jumpInteriorCam")?.addEventListener("click",focusCockpit);
+ $("#tabContent").querySelectorAll("[data-focus]").forEach(btn=>btn.addEventListener("click",()=>focusInteriorPart(btn.dataset.focus)));
+ if($("#ledShape")){$("#ledShape").value=ledDraft.shape;$("#ledShape").addEventListener("change",e=>{ledDraft.shape=e.target.value;});}
+ if($("#ledEffect")){$("#ledEffect").value=ledDraft.effect;$("#ledEffect").addEventListener("change",e=>{ledDraft.effect=e.target.value;});}
+ $("#ledColor")?.addEventListener("input",e=>{ledDraft.color=e.target.value;const h=$("#ledColorHex");if(h)h.textContent=e.target.value.toUpperCase();});
+ $("#ledSize")?.addEventListener("input",e=>{ledDraft.size=Number(e.target.value);if($("#ledSizeVal"))$("#ledSizeVal").textContent=`${ledDraft.size}px`;});
+ $("#ledIntensity")?.addEventListener("input",e=>{ledDraft.intensity=Number(e.target.value);if($("#ledIntensityVal"))$("#ledIntensityVal").textContent=`${Math.round(ledDraft.intensity*100)}%`;});
+ $("#placeLedToggle")?.addEventListener("click",()=>setPlacementMode(!placingLed));
+ $("#tabContent").querySelectorAll("[data-kit]").forEach(btn=>btn.addEventListener("click",()=>addLedKit(btn.dataset.kit)));
+ $("#tabContent").querySelectorAll("[data-led-toggle]").forEach(btn=>btn.addEventListener("click",()=>{
+  const led=installedLeds.find(l=>l.id===btn.dataset.ledToggle);if(!led)return;
+  led.enabled=!led.enabled;renderLedHotspots();setTab("manage");
+ }));
+ $("#tabContent").querySelectorAll("[data-led-focus]").forEach(btn=>btn.addEventListener("click",()=>{
+  const led=installedLeds.find(l=>l.id===btn.dataset.ledFocus);if(!led)return;
+  viewer.cameraTarget=`${led.position.x.toFixed(3)}m ${led.position.y.toFixed(3)}m ${led.position.z.toFixed(3)}m`;
+  viewer.cameraOrbit="35deg 72deg 2.2m";viewer.fieldOfView="34deg";viewer.jumpCameraToGoal();
+ }));
+ $("#tabContent").querySelectorAll("[data-led-del]").forEach(btn=>btn.addEventListener("click",()=>{
+  installedLeds=installedLeds.filter(l=>l.id!==btn.dataset.ledDel);renderLedHotspots();updateZoneStatus();setTab("manage");
+ }));
+ $("#allLedsOn")?.addEventListener("click",()=>{installedLeds.forEach(l=>l.enabled=true);renderLedHotspots();setTab("manage");});
+ $("#clearLedsBtn")?.addEventListener("click",()=>{installedLeds=[];renderLedHotspots();updateZoneStatus();setTab("manage");});
 }
 function focusCockpit(){
- viewer.cameraOrbit="145deg 78deg 1.15m";
- viewer.fieldOfView="45deg";
- viewer.jumpCameraToGoal();
- $("#notice").textContent="Cockpit view active. Click RESET VIEW to return to the exterior.";
+ focusInteriorPart("cockpit");
 }
 document.querySelectorAll("#modeSwitch .mode-btn").forEach(b=>b.addEventListener("click",()=>setMode(b.dataset.mode)));
 document.querySelectorAll(".swatch").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll(".swatch").forEach(x=>x.classList.remove("active"));b.classList.add("active");config.bodyColor=b.dataset.color;currentMode="exterior";setMode("exterior");setTab("paint");applyBody()}));
 function loadModel(url,name,format){
  if(modelUrl&&modelUrl.startsWith("blob:"))URL.revokeObjectURL(modelUrl);
+ if(url!==modelUrl&&installedLeds.length){installedLeds=[];renderLedHotspots();}
  modelUrl=url;modelLabel=name;viewer.src=url;$("#modelName").textContent=name;$("#modelFormat").textContent=format;$("#vehicleTitle").textContent=name.toUpperCase().slice(0,35);
  $("#notice").textContent="Loading 3D model…";
 }
@@ -284,11 +475,12 @@ viewer.addEventListener("error",()=>{$("#notice").textContent="Demo model could 
 $("#modelFile").addEventListener("change",e=>{const file=e.target.files[0];if(!file)return;if(!/\.(glb|gltf)$/i.test(file.name)){alert("Please choose a .GLB or .GLTF file.");return;}const url=URL.createObjectURL(file);loadModel(url,file.name,file.name.split(".").pop().toUpperCase());$("#modelPreset").value="upload";});
 $("#modelPreset").addEventListener("change",e=>{if(e.target.value==="upload")$("#modelFile").click()});
 const dz=$("#dropZone");["dragenter","dragover"].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.add("dragging")}));["dragleave","drop"].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.remove("dragging")}));dz.addEventListener("drop",e=>{const file=e.dataTransfer.files[0];if(file){const dt=new DataTransfer();dt.items.add(file);$("#modelFile").files=dt.files;$("#modelFile").dispatchEvent(new Event("change"))}});
+$("#xrayToggle")?.addEventListener("click",()=>setXrayGlass(!xrayGlass,true));
 $("#interiorCam")?.addEventListener("click",focusCockpit);
-$("#resetCamera").onclick=()=>{viewer.cameraOrbit="35deg 75deg auto";viewer.fieldOfView="30deg";viewer.jumpCameraToGoal()};
+$("#resetCamera").onclick=()=>{viewer.cameraTarget="auto auto auto";viewer.cameraOrbit="35deg 75deg auto";viewer.fieldOfView="30deg";viewer.jumpCameraToGoal()};
 $("#fullscreen").onclick=()=>{$("#viewerWrap").requestFullscreen?.()};
-$("#resetBuild").onclick=()=>{config={...defaultConfig};setTab(currentTab);applyBody(true);applyTrim(true);applyWheels(true);applyGlass(true);applyLights(true);applySeats(true);applyCabin(true);applyCarpet(true);applyCarbon(true);$("#notice").textContent="All exterior and interior modifications reset to defaults.";};
-function snapshot(){return {name:modelLabel,car_id:selectedCarId,modelUrl:modelUrl.startsWith("blob:")?"LOCAL_UPLOAD":modelUrl,config:{...config},savedAt:new Date().toISOString()}}
+$("#resetBuild").onclick=()=>{config={...defaultConfig};installedLeds=[];setXrayGlass(false,false);setPlacementMode(false);renderLedHotspots();setTab(currentTab);applyBody(true);applyTrim(true);applyWheels(true);applyGlass(true);applyLights(true);applySeats(true);applyCabin(true);applyCarpet(true);applyCarbon(true);updateZoneStatus();$("#notice").textContent="All exterior, interior, and custom LED modifications reset to defaults.";};
+function snapshot(){return {name:modelLabel,car_id:selectedCarId,modelUrl:modelUrl.startsWith("blob:")?"LOCAL_UPLOAD":modelUrl,config:{...config},leds:[...installedLeds],savedAt:new Date().toISOString()}}
 $("#saveBuild").onclick=async()=>{const name=prompt("Name this configuration",modelLabel+" Custom");if(name===null)return;const data=snapshot();data.name=name;try{const r=await fetch("/api/builds",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name,car_id:selectedCarId,config:data})});if(!r.ok)throw new Error("Save failed");await garage();$("#notice").textContent="Configuration saved to your local garage."}catch(e){localSave(data);$("#notice").textContent="Saved in this browser. Backend save was unavailable."}};
 function localSave(item){const all=JSON.parse(localStorage.getItem("automod-builds")||"[]");all.unshift(item);localStorage.setItem("automod-builds",JSON.stringify(all))}
 $("#exportConfig").onclick=()=>{const blob=new Blob([JSON.stringify(snapshot(),null,2)],{type:"application/json"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="automod-build.json";a.click();URL.revokeObjectURL(a.href)};
@@ -429,7 +621,7 @@ function initTheme(){
  $("#openTheme")?.addEventListener("click",()=>toggleThemeDrawer(true));
  $("#closeTheme")?.addEventListener("click",()=>toggleThemeDrawer(false));
  $("#themeBackdrop")?.addEventListener("click",()=>toggleThemeDrawer(false));
- document.addEventListener("keydown",e=>{if(e.key==="Escape")toggleThemeDrawer(false);});
+ document.addEventListener("keydown",e=>{if(e.key==="Escape"){toggleThemeDrawer(false);if(placingLed)setPlacementMode(false);}});
  document.querySelectorAll("#themePresets [data-preset]").forEach(btn=>btn.addEventListener("click",()=>{
   const key=btn.dataset.preset;if(!THEME_PRESETS[key])return;
   activeThemePreset=key;applyTheme(THEME_PRESETS[key]);

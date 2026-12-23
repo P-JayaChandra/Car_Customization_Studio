@@ -12,7 +12,7 @@ Open http://127.0.0.1:8000
 
 ## Features
 - Eight vehicle categories: sports, supercar, sedan, SUV, hatchback, pickup, electric and classic.
-- Local customization options split into **Exterior** (Paint, Trim/Chrome/Aero, Wheels/Tyres, Glass Tint & Opacity, Headlights/Taillights) and **Interior** (Seats/Leather, Cabin/Dashboard, Carpet/Floor Mats, Carbon Fiber trim) with a Cockpit View camera preset and live per-model material compatibility reporting.
+- Local customization options split into **Exterior** (Paint, Trim/Chrome/Aero, Wheels/Tyres, Glass Tint & Opacity, Headlights/Taillights), **Interior** (Seats/Leather, Cabin/Dashboard, Carpet/Floor Mats, Carbon Fiber trim with auto Clear Glass, per-part camera focus, and material highlight pulse), and **LED Studio** (click any spot on the 3D car via surface picking or apply Underglow/Cabin Ambient/Grille Bar/Wheel Well kits with custom color, style, size, brightness, and animated effects — Pulse, Breathe, Rainbow, Strobe).
 - Canvas vehicle preview with pointer-based rotation.
 - Build estimate and engine power estimate.
 - SQLite garage: save, list and delete configurations.
