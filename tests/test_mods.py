@@ -19,12 +19,39 @@ def glb_materials(path: Path) -> list[str]:
 class ExteriorInteriorModTests(unittest.TestCase):
     def test_ui_exposes_exterior_and_interior_modes(self):
         html = (STATIC / "index.html").read_text(encoding="utf-8")
-        for token in ('id="modeSwitch"', 'data-mode="exterior"', 'data-mode="interior"', 'id="zoneStatus"', 'id="interiorCam"'):
+        for token in (
+            'id="modeSwitch"',
+            'data-mode="exterior"',
+            'data-mode="interior"',
+            'data-mode="leds"',
+            'id="zoneStatus"',
+            'id="interiorCam"',
+            'id="xrayToggle"',
+            'id="placementBanner"',
+        ):
             with self.subTest(token=token):
                 self.assertIn(token, html)
 
         js = (STATIC / "app.js").read_text(encoding="utf-8")
-        for fn in ("applyBody", "applyTrim", "applyWheels", "applyGlass", "applyLights", "applySeats", "applyCabin", "applyCarpet", "applyCarbon", "focusCockpit"):
+        for fn in (
+            "applyBody",
+            "applyTrim",
+            "applyWheels",
+            "applyGlass",
+            "applyLights",
+            "applySeats",
+            "applyCabin",
+            "applyCarpet",
+            "applyCarbon",
+            "focusCockpit",
+            "focusInteriorPart",
+            "setXrayGlass",
+            "pulseMaterials",
+            "renderLedHotspots",
+            "addLed",
+            "addLedKit",
+            "setPlacementMode",
+        ):
             with self.subTest(fn=fn):
                 self.assertIn(f"function {fn}", js)
 
