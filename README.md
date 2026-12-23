@@ -17,6 +17,7 @@ Open http://127.0.0.1:8000
 - Build estimate and engine power estimate.
 - SQLite garage: save, list and delete configurations.
 - Local driver profile: display name, handle, location, bio, preferred units, favorite category, studio accent color and garage statistics.
+- Theme Studio customizer: 5 presets (including a light Pearl Showroom mode), custom CSS color tokens, corner radius, typography, panel density, 3D exposure/shadow sliders, auto-rotate and reduced motion toggles, JSON export, and `localStorage` persistence.
 - Extensive importable domain rules package under `domain_rules/`.
 
 ## LOC
