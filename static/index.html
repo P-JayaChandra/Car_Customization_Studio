@@ -7,7 +7,7 @@
 <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js"></script>
 </head>
 <body>
-<header class="nav"><a class="brand" href="/">AUTOMOD<span> / STUDIO</span></a><div class="nav-right"><span class="live-dot"></span> LOCAL CONFIGURATOR <a href="#profile">PROFILE</a> <a href="#garage">GARAGE</a></div></header>
+<header class="nav"><a class="brand" href="/">AUTOMOD<span> / STUDIO</span></a><div class="nav-right"><span class="live-dot"></span> LOCAL CONFIGURATOR <a href="#profile">PROFILE</a> <a href="#garage">GARAGE</a> <button id="openTheme" class="theme-toggle" type="button" aria-controls="themeDrawer" aria-expanded="false">THEME</button></div></header>
 <main>
 <section class="intro"><div><div class="eyebrow">BUILD WITHOUT BOUNDARIES</div><h1>YOUR CAR.<br><i>YOUR RULES.</i></h1><p>Search a locally bundled vehicle catalogue, load local 3D previews and create your own spec — no car-data APIs.</p></div><div class="intro-meta"><span>01 / SELECT</span><span>02 / CUSTOMIZE</span><span>03 / SAVE</span></div></section>
 <section class="workspace">
@@ -99,5 +99,45 @@
 <a href="https://mint.gg/free-3d-models/vintage-classic-car" target="_blank"><b>Vintage Classic</b><span>Classic model · CC0</span><small>Mint ↗</small></a>
 </div><p class="license-note">The model library links to independent creators. Check each asset licence before using it. Branded manufacturer models may require separate rights.</p></section>
 </main><footer>AutoMod Studio <span>LOCAL-FIRST VEHICLE CUSTOMIZATION</span></footer>
+<div id="themeBackdrop" class="theme-backdrop"></div>
+<aside id="themeDrawer" class="theme-drawer" aria-label="Theme studio" aria-hidden="true">
+<div class="theme-drawer-head">
+<div><div class="eyebrow">APPEARANCE</div><h3>THEME STUDIO</h3></div>
+<button id="closeTheme" class="ghost" type="button">CLOSE</button>
+</div>
+<div class="panel-head subhead"><span>PRESETS</span></div>
+<div id="themePresets" class="theme-presets">
+<button type="button" class="preset-btn active" data-preset="lime"><span class="preset-dot" style="background:#d8f36a"></span>AutoMod Lime</button>
+<button type="button" class="preset-btn" data-preset="cyan"><span class="preset-dot" style="background:#38d9ff"></span>Midnight Cyan</button>
+<button type="button" class="preset-btn" data-preset="crimson"><span class="preset-dot" style="background:#ff4d5a"></span>Track Crimson</button>
+<button type="button" class="preset-btn" data-preset="gold"><span class="preset-dot" style="background:#f5c542"></span>Stealth Gold</button>
+<button type="button" class="preset-btn" data-preset="light"><span class="preset-dot" style="background:#2563eb"></span>Pearl Showroom</button>
+</div>
+<div class="panel-head subhead"><span>COLORS</span></div>
+<div class="theme-color-grid">
+<div class="theme-field"><label for="themeBg">BACKGROUND</label><div class="color-line"><input id="themeBg" type="color" value="#080b0f"><span id="themeBgHex">#080B0F</span></div></div>
+<div class="theme-field"><label for="themePanel">PANELS</label><div class="color-line"><input id="themePanel" type="color" value="#111820"><span id="themePanelHex">#111820</span></div></div>
+<div class="theme-field"><label for="themeSurface">INPUTS</label><div class="color-line"><input id="themeSurface" type="color" value="#0b1117"><span id="themeSurfaceHex">#0B1117</span></div></div>
+<div class="theme-field"><label for="themeLine">BORDERS</label><div class="color-line"><input id="themeLine" type="color" value="#26313c"><span id="themeLineHex">#26313C</span></div></div>
+<div class="theme-field"><label for="themeAccent">ACCENT</label><div class="color-line"><input id="themeAccent" type="color" value="#d8f36a"><span id="themeAccentHex">#D8F36A</span></div></div>
+<div class="theme-field"><label for="themeText">TEXT</label><div class="color-line"><input id="themeText" type="color" value="#f1f4f6"><span id="themeTextHex">#F1F4F6</span></div></div>
+<div class="theme-field"><label for="themeMuted">MUTED TEXT</label><div class="color-line"><input id="themeMuted" type="color" value="#8996a3"><span id="themeMutedHex">#8996A3</span></div></div>
+<div class="theme-field"><label for="themeStage">STAGE GLOW</label><div class="color-line"><input id="themeStage" type="color" value="#34424b"><span id="themeStageHex">#34424B</span></div></div>
+</div>
+<div class="panel-head subhead"><span>LAYOUT &amp; TYPOGRAPHY</span></div>
+<div class="theme-field"><label for="themeRadius"><span>CORNER RADIUS</span><b id="themeRadiusVal">0px</b></label><input id="themeRadius" type="range" min="0" max="16" step="1" value="0"></div>
+<div class="theme-field"><label for="themeFont">FONT FAMILY</label><select id="themeFont"><option value="sans">Inter / Clean Sans</option><option value="display">Space / Geometric</option><option value="mono">JetBrains / Mono</option></select></div>
+<div class="theme-field"><label for="themeDensity">PANEL DENSITY</label><select id="themeDensity"><option value="compact">Compact</option><option value="default" selected>Default</option><option value="spacious">Spacious</option></select></div>
+<div class="panel-head subhead"><span>3D VIEWPORT</span></div>
+<div class="theme-field"><label for="themeExposure"><span>LIGHTING EXPOSURE</span><b id="themeExposureVal">1.15</b></label><input id="themeExposure" type="range" min="0.6" max="2.0" step="0.05" value="1.15"></div>
+<div class="theme-field"><label for="themeShadow"><span>SHADOW INTENSITY</span><b id="themeShadowVal">1.20</b></label><input id="themeShadow" type="range" min="0" max="2.0" step="0.05" value="1.2"></div>
+<label class="theme-toggle-row" for="themeAutoRotate"><span>Auto-rotate vehicle</span><input id="themeAutoRotate" type="checkbox" checked></label>
+<label class="theme-toggle-row" for="themeReducedMotion"><span>Reduced motion</span><input id="themeReducedMotion" type="checkbox"></label>
+<div class="theme-actions">
+<button id="exportThemeBtn" type="button" class="secondary-btn">EXPORT JSON</button>
+<button id="resetThemeBtn" type="button" class="secondary-btn">RESET THEME</button>
+</div>
+<div class="notice" id="themeNotice">Customize colors, corners, fonts, density, and 3D lighting. Saved automatically in this browser.</div>
+</aside>
 <script src="/app.js"></script>
 </body></html>
