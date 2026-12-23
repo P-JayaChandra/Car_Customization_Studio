@@ -25,7 +25,7 @@
 <div class="detail-row"><span>File</span><b id="modelName">Porsche 911 Carrera 4S</b></div><div class="detail-row"><span>Format</span><b id="modelFormat">GLB · DRACO</b></div><div class="detail-row"><span>Controls</span><b>Rotate · Zoom · Pan</b></div>
 </aside>
 <section class="stage">
-<div class="stage-top"><span><span class="live-dot"></span> LIVE 3D VIEWPORT</span><div class="stage-actions"><button id="resetCamera" class="ghost">RESET VIEW</button><button id="fullscreen" class="ghost">⛶ FULLSCREEN</button></div></div>
+<div class="stage-top"><span><span class="live-dot"></span> LIVE 3D VIEWPORT</span><div class="stage-actions"><button id="interiorCam" class="ghost" type="button">COCKPIT VIEW</button><button id="resetCamera" class="ghost" type="button">RESET VIEW</button><button id="fullscreen" class="ghost" type="button">⛶ FULLSCREEN</button></div></div>
 <div class="viewer-wrap" id="viewerWrap">
 <model-viewer id="carViewer" src="/assets/cars/coupe.glb" bounds="tight" camera-controls auto-rotate shadow-intensity="1.2" shadow-softness="0.85" exposure="1.15" environment-image="neutral" tone-mapping="aces" interaction-prompt="none" camera-orbit="35deg 75deg auto" min-camera-orbit="auto 15deg auto" max-camera-orbit="auto 90deg auto" field-of-view="30deg" ar aria-label="Interactive 3D car model">
 <div slot="progress-bar" class="progress"><div class="progress-fill"></div></div>
@@ -37,13 +37,13 @@
 </section>
 <aside class="panel right">
 <div class="panel-head"><span>02 — CUSTOMIZE</span><span class="muted">LIVE CHANGES</span></div>
-<div class="tabs" id="tabs"><button class="tab active" data-tab="paint">PAINT</button><button class="tab" data-tab="wheels">WHEELS</button><button class="tab" data-tab="glass">GLASS</button><button class="tab" data-tab="parts">PARTS</button></div>
-<div class="tab-content" id="tabContent">
-<div class="control-block"><label>BODY COLOUR</label><div class="color-line"><input type="color" id="bodyColor" value="#b8c5d4"><span id="colorHex">#B8C5D4</span></div></div>
-<div class="control-block"><label>PAINT FINISH</label><select id="finish"><option value="0.15">Gloss</option><option value="0.65">Satin</option><option value="1">Matte</option><option value="0">Metallic</option></select></div>
-<div class="control-block"><label>METALLIC</label><input id="metallic" type="range" min="0" max="1" step=".01" value=".65"></div>
-<div class="control-block"><label>ROUGHNESS</label><input id="roughness" type="range" min="0" max="1" step=".01" value=".24"></div>
+<div class="mode-switch" id="modeSwitch" role="tablist" aria-label="Modification zone">
+<button type="button" class="mode-btn active" data-mode="exterior" role="tab" aria-selected="true">EXTERIOR</button>
+<button type="button" class="mode-btn" data-mode="interior" role="tab" aria-selected="false">INTERIOR</button>
 </div>
+<div class="tabs subtabs" id="tabs"></div>
+<div id="zoneStatus" class="zone-status">Checking loaded model materials…</div>
+<div class="tab-content" id="tabContent"></div>
 <div class="panel-head subhead"><span>BUILD ACTIONS</span></div>
 <button class="primary-btn" id="saveBuild">SAVE CONFIGURATION</button><button class="secondary-btn" id="exportConfig">EXPORT BUILD JSON</button><button class="secondary-btn" id="resetBuild">RESET MODS</button>
 <div class="notice" id="notice">Changes apply to compatible materials in the loaded 3D model. Part swaps require matching meshes in the model.</div>
