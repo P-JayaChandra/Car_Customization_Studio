@@ -7,7 +7,7 @@
 <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js"></script>
 </head>
 <body>
-<header class="nav"><a class="brand" href="/">AUTOMOD<span> / STUDIO</span></a><div class="nav-right"><span class="live-dot"></span> LOCAL CONFIGURATOR <a href="#garage">GARAGE</a></div></header>
+<header class="nav"><a class="brand" href="/">AUTOMOD<span> / STUDIO</span></a><div class="nav-right"><span class="live-dot"></span> LOCAL CONFIGURATOR <a href="#profile">PROFILE</a> <a href="#garage">GARAGE</a></div></header>
 <main>
 <section class="intro"><div><div class="eyebrow">BUILD WITHOUT BOUNDARIES</div><h1>YOUR CAR.<br><i>YOUR RULES.</i></h1><p>Search a locally bundled vehicle catalogue, load local 3D previews and create your own spec — no car-data APIs.</p></div><div class="intro-meta"><span>01 / SELECT</span><span>02 / CUSTOMIZE</span><span>03 / SAVE</span></div></section>
 <section class="workspace">
@@ -48,6 +48,48 @@
 <button class="primary-btn" id="saveBuild">SAVE CONFIGURATION</button><button class="secondary-btn" id="exportConfig">EXPORT BUILD JSON</button><button class="secondary-btn" id="resetBuild">RESET MODS</button>
 <div class="notice" id="notice">Changes apply to compatible materials in the loaded 3D model. Part swaps require matching meshes in the model.</div>
 </aside>
+</section>
+<section id="profile" class="profile">
+<div class="section-heading"><div><div class="eyebrow">DRIVER IDENTITY</div><h2>MY PROFILE</h2></div><span>LOCAL PREFERENCES</span></div>
+<div class="profile-grid">
+<div class="profile-card">
+<div class="profile-avatar" id="profileAvatar">DR</div>
+<div class="profile-meta">
+<b id="profileCardName">Driver</b>
+<span id="profileCardHandle">@driver</span>
+<p id="profileCardBio">Add a short bio to personalize your local studio.</p>
+<div class="profile-badges">
+<span id="profileCardLocation">Location not set</span>
+<span id="profileCardUnits">Metric</span>
+<span id="profileCardCategory">Any category</span>
+</div>
+</div>
+<div class="profile-stats">
+<div><b id="profileBuildCount">0</b><span>SAVED BUILDS</span></div>
+<div><b id="profileFavCar">—</b><span>TOP VEHICLE</span></div>
+</div>
+</div>
+<form id="profileForm" class="profile-form" novalidate>
+<div class="profile-form-row">
+<label class="field-label" for="profileDisplayName">DISPLAY NAME<input id="profileDisplayName" type="text" maxlength="60" placeholder="Your name" required></label>
+<label class="field-label" for="profileHandle">HANDLE<input id="profileHandle" type="text" maxlength="40" placeholder="@driver"></label>
+</div>
+<div class="profile-form-row">
+<label class="field-label" for="profileLocation">LOCATION<input id="profileLocation" type="text" maxlength="80" placeholder="City, Country"></label>
+<label class="field-label" for="profileUnits">PREFERRED UNITS<select id="profileUnits"><option value="metric">Metric (km/h, kW)</option><option value="imperial">Imperial (mph, hp)</option></select></label>
+</div>
+<div class="profile-form-row">
+<label class="field-label" for="profileCategory">FAVORITE CATEGORY<select id="profileCategory"><option value="">No preference</option><option value="Sports">Sports</option><option value="Supercar">Supercar</option><option value="Sedan">Sedan</option><option value="SUV">SUV</option><option value="Hatchback">Hatchback</option><option value="Pickup">Pickup</option><option value="Electric">Electric</option><option value="Classic">Classic</option></select></label>
+<label class="field-label" for="profileAccent">STUDIO ACCENT<div class="color-line"><input id="profileAccent" type="color" value="#d8f36a"><span id="profileAccentHex">#D8F36A</span></div></label>
+</div>
+<label class="field-label" for="profileBio">BIO<textarea id="profileBio" rows="3" maxlength="280" placeholder="Favorite builds, tuning style, or track goals…"></textarea></label>
+<div class="profile-actions">
+<button type="submit" class="primary-btn" id="saveProfileBtn">SAVE PROFILE</button>
+<button type="button" class="secondary-btn" id="resetProfileBtn">RESET DEFAULTS</button>
+</div>
+<div class="notice" id="profileNotice">Profile is stored locally in SQLite with browser fallback.</div>
+</form>
+</div>
 </section>
 <section id="garage" class="garage"><div class="section-heading"><div><div class="eyebrow">YOUR COLLECTION</div><h2>MY GARAGE</h2></div><span>LOCAL BUILDS</span></div><div id="saved" class="saved-list">No saved builds yet.</div></section>
 <section class="library"><div class="section-heading"><div><div class="eyebrow">EXPAND YOUR FLEET</div><h2>FIND REAL 3D MODELS</h2></div><span>DOWNLOAD · IMPORT · MODIFY</span></div><div class="resource-grid">
