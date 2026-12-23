@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AutoMod — 3D Customization Studio</title>
-<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/style.css?v=3">
 <script type="importmap">
 {
   "imports": {
@@ -35,6 +35,7 @@
 <div class="stage-top">
 <span><span class="live-dot"></span> LIVE 3D VIEWPORT</span>
 <div class="stage-actions">
+<button id="doorsToggle" class="ghost" type="button" title="Open or close all doors, hood, and hatch">OPEN DOORS</button>
 <button id="rotateToggle" class="ghost active" type="button" aria-pressed="true" title="Toggle automatic vehicle rotation">ROTATE: ON</button>
 <button id="xrayToggle" class="ghost" type="button" aria-pressed="false" title="Make windows transparent to inspect interior">CLEAR GLASS</button>
 <button id="interiorCam" class="ghost" type="button" title="First-person driver seat view">INTERIOR VIEW</button>
@@ -141,5 +142,5 @@
 </div>
 <div class="notice" id="themeNotice">Saved automatically in this browser.</div>
 </aside>
-<script type="module" src="/app.js"></script>
+<script type="module" src="/app.js?v=3"></script>
 </body></html>

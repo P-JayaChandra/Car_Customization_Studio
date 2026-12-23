@@ -755,110 +755,208 @@ export function createAutoModStudio(container, callbacks = {}) {
     }
   }
 
+  function measureBodyMetrics() {
+    const { center, size, frontZ } = carBounds;
+    let bodyBox = new THREE.Box3();
+    let hasBody = false;
+    let doorBox = new THREE.Box3();
+    let hasDoor = false;
+    let hoodBox = new THREE.Box3();
+    let hasHood = false;
+    let rearBox = new THREE.Box3();
+    let hasRear = false;
+
+    if (currentModel) {
+      currentModel.updateMatrixWorld(true);
+      currentModel.traverse(o => {
+        if (!o.isMesh) return;
+        const n = o.name || '';
+        // Skip wide protruding mirrors, wheels, and tyres when measuring body panel width/height
+        if (/mirror|wheel|rim|tyre|tire|axle/i.test(n)) return;
+        if (/bodydoor[lr]color1|door/i.test(n) && !/interior|handle|window|gasket/i.test(n)) {
+          doorBox.expandByObject(o); hasDoor = true;
+        }
+        if (/bodyhood/i.test(n) && !/interior|under|grill/i.test(n)) {
+          hoodBox.expandByObject(o); hasHood = true;
+        }
+        if (/bodyrearpanels|rearpanel/i.test(n)) {
+          rearBox.expandByObject(o); hasRear = true;
+        }
+        if (/body|hood|door|rear|panel|underside|main/i.test(n)) {
+          bodyBox.expandByObject(o); hasBody = true;
+        }
+      });
+    }
+
+    const toLocalBox = b => {
+      const lo = suspensionGroup.worldToLocal(b.min.clone());
+      const hi = suspensionGroup.worldToLocal(b.max.clone());
+      return {
+        min: new THREE.Vector3(Math.min(lo.x, hi.x), Math.min(lo.y, hi.y), Math.min(lo.z, hi.z)),
+        max: new THREE.Vector3(Math.max(lo.x, hi.x), Math.max(lo.y, hi.y), Math.max(lo.z, hi.z)),
+      };
+    };
+
+    const bb = hasBody && !bodyBox.isEmpty() ? toLocalBox(bodyBox) : null;
+    const db = hasDoor && !doorBox.isEmpty() ? toLocalBox(doorBox) : null;
+    const hb = hasHood && !hoodBox.isEmpty() ? toLocalBox(hoodBox) : null;
+    const rb = hasRear && !rearBox.isEmpty() ? toLocalBox(rearBox) : null;
+    const tl = findOpticalBounds(/taillight|lights_red/i);
+
+    const halfW = bb ? Math.min((bb.max.x - bb.min.x) * 0.5, size.x * 0.45) : size.x * 0.43;
+    const frontY = hb ? hb.min.y : (bb ? bb.min.y : size.y * 0.22);
+    const sillY = db ? db.min.y : (bb ? bb.min.y + 0.04 : size.y * 0.24);
+    const rearY = rb ? rb.min.y : (bb ? bb.min.y + 0.06 : size.y * 0.25);
+
+    const frontZEdge = bb ? (frontZ > 0 ? bb.max.z : bb.min.z) : center.z + frontZ * size.z * 0.48;
+    const rearZEdge = bb ? (frontZ > 0 ? bb.min.z : bb.max.z) : center.z - frontZ * size.z * 0.48;
+    const rearDeckZ = tl ? tl.center.z : rearZEdge + frontZ * 0.26;
+    const rearDeckY = tl ? tl.max.y : (rb ? rb.max.y - 0.14 : size.y * 0.80);
+
+    // Measure actual wheel centers for widebody flares
+    const wheelCenters = [];
+    for (const wn of wheelNodes) {
+      const wb = new THREE.Box3().setFromObject(wn);
+      if (!wb.isEmpty()) {
+        const wc = suspensionGroup.worldToLocal(wb.getCenter(new THREE.Vector3()));
+        const ws = wb.getSize(new THREE.Vector3());
+        wheelCenters.push({ x: wc.x, y: wc.y, z: wc.z, r: Math.max(ws.y, ws.z) * 0.5 });
+      }
+    }
+
+    return {
+      halfW,
+      frontY: Math.max(0.14, frontY),
+      sillY: Math.max(0.16, sillY),
+      rearY: Math.max(0.18, rearY),
+      frontZEdge,
+      rearZEdge,
+      rearDeckZ,
+      rearDeckY,
+      wheelCenters,
+    };
+  }
+
   function applyAftermarketParts(parts = {}) {
     clearGroup(partsGroup);
     activeParts = { ...parts };
     if (!currentModel) return;
     const { center, size, frontZ } = carBounds;
-    const fZ = center.z + frontZ * (size.z * 0.50);
-    const rZ = center.z - frontZ * (size.z * 0.49);
-    const lowY = Math.max(0.06, size.y * 0.10);
+    const m = measureBodyMetrics();
 
-    // Front Splitter (real 3D beveled carbon blade + struts)
+    // Front Splitter — anchored flush beneath the front bumper nose (never dropped on the floor)
     if (parts.splitter && parts.splitter !== 'none') {
       const depth = parts.splitter === 'track' ? 0.24 : 0.14;
-      const blade = new THREE.Mesh(new THREE.BoxGeometry(size.x * 0.92, 0.024, depth), carbonMat);
-      blade.position.set(0, lowY, fZ + frontZ * (depth * 0.28));
+      const splitterY = m.frontY - 0.005;
+      const splitterZ = m.frontZEdge - frontZ * (depth * 0.25);
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(m.halfW * 1.92, 0.024, depth), carbonMat);
+      blade.position.set(0, splitterY, splitterZ);
       blade.castShadow = true;
       partsGroup.add(blade);
       if (parts.splitter === 'track') {
         const rodMat = new THREE.MeshStandardMaterial({ color: 0xc8d0d8, metalness: 0.92, roughness: 0.2 });
-        for (const sx of [-0.34, 0.34]) {
-          const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.20, 10), rodMat);
-          rod.position.set(sx, lowY + 0.10, fZ + frontZ * 0.04);
-          rod.rotation.x = frontZ > 0 ? -0.35 : 0.35;
+        const rodH = 0.20;
+        for (const sx of [-m.halfW * 0.34, m.halfW * 0.34]) {
+          const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, rodH, 10), rodMat);
+          rod.position.set(sx, splitterY + rodH * 0.48, m.frontZEdge - frontZ * 0.02);
+          rod.rotation.x = frontZ > 0 ? -0.32 : 0.32;
           partsGroup.add(rod);
-          const winglet = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.09, depth * 0.9), carbonMat);
-          winglet.position.set(sx < 0 ? -size.x * 0.46 : size.x * 0.46, lowY + 0.038, fZ + frontZ * (depth * 0.24));
+          const winglet = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.095, depth * 0.88), carbonMat);
+          winglet.position.set(sx < 0 ? -m.halfW * 0.95 : m.halfW * 0.95, splitterY + 0.045, splitterZ);
           partsGroup.add(winglet);
         }
       }
     }
 
-    // Side Skirts (left & right rocker aero blades)
+    // Side Skirts — anchored flush beneath left/right door sills
     if (parts.skirts && parts.skirts !== 'none') {
+      const skirtLen = size.z * 0.46;
+      const skirtY = m.sillY - 0.015;
       for (const side of [-1, 1]) {
-        const skirt = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.026, size.z * 0.56), carbonMat);
-        skirt.position.set(side * (size.x * 0.48), lowY + 0.01, center.z);
+        const skirt = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.028, skirtLen), carbonMat);
+        skirt.position.set(side * (m.halfW * 0.98), skirtY, center.z);
         skirt.castShadow = true;
         partsGroup.add(skirt);
-        const fin = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.085, 0.16), carbonMat);
-        fin.position.set(side * (size.x * 0.525), lowY + 0.04, rZ + frontZ * (size.z * 0.24));
+        const fin = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.09, 0.16), carbonMat);
+        fin.position.set(side * (m.halfW * 1.02), skirtY + 0.04, center.z - frontZ * (skirtLen * 0.44));
         partsGroup.add(fin);
       }
     }
 
-    // Rear Spoiler / Wing (real airfoil + dual stanchions + endplates)
+    // Rear Spoiler / Wing — seated solidly on the real rear deck with stanchions reaching into the panel
     if (parts.spoiler && parts.spoiler !== 'none') {
       if (parts.spoiler === 'ducktail') {
-        const lip = new THREE.Mesh(new THREE.BoxGeometry(size.x * 0.72, 0.075, 0.14), carbonMat);
-        lip.position.set(0, size.y * 0.76, rZ + frontZ * 0.08);
-        lip.rotation.x = frontZ > 0 ? 0.52 : -0.52;
+        const lip = new THREE.Mesh(new THREE.BoxGeometry(m.halfW * 1.50, 0.075, 0.16), carbonMat);
+        lip.position.set(0, m.rearDeckY + 0.025, m.rearDeckZ + frontZ * 0.06);
+        lip.rotation.x = frontZ > 0 ? 0.48 : -0.48;
         lip.castShadow = true;
         partsGroup.add(lip);
       } else {
         const high = parts.spoiler === 'high';
-        const wingY = size.y * (high ? 1.06 : 0.90);
-        const wingZ = rZ - frontZ * 0.04;
-        const wing = new THREE.Mesh(new THREE.BoxGeometry(size.x * 0.88, 0.032, 0.26), carbonMat);
+        const deckY = m.rearDeckY - 0.02;
+        const wingY = m.rearDeckY + (high ? 0.30 : 0.18);
+        const wingZ = m.rearDeckZ - frontZ * 0.02;
+        const wing = new THREE.Mesh(new THREE.BoxGeometry(m.halfW * 1.76, 0.032, 0.28), carbonMat);
         wing.position.set(0, wingY, wingZ);
-        wing.rotation.x = frontZ > 0 ? 0.14 : -0.14;
+        wing.rotation.x = frontZ > 0 ? 0.13 : -0.13;
         wing.castShadow = true;
         partsGroup.add(wing);
 
-        const strutH = high ? size.y * 0.36 : size.y * 0.20;
-        for (const sx of [-size.x * 0.24, size.x * 0.24]) {
-          const strut = new THREE.Mesh(new THREE.BoxGeometry(0.028, strutH, 0.14), carbonMat);
-          strut.position.set(sx, wingY - strutH / 2, wingZ + frontZ * 0.05);
+        // Dual stanchions anchored solidly into the rear deck (overlap by 0.05m so zero gap ever)
+        const strutH = (wingY - deckY) + 0.06;
+        const strutMidY = (wingY + deckY) * 0.5 - 0.02;
+        for (const sx of [-m.halfW * 0.44, m.halfW * 0.44]) {
+          const strut = new THREE.Mesh(new THREE.BoxGeometry(0.032, strutH, 0.15), carbonMat);
+          strut.position.set(sx, strutMidY, wingZ + frontZ * 0.04);
           strut.castShadow = true;
           partsGroup.add(strut);
         }
         for (const side of [-1, 1]) {
-          const plate = new THREE.Mesh(new THREE.BoxGeometry(0.018, high ? 0.22 : 0.16, 0.34), carbonMat);
-          plate.position.set(side * (size.x * 0.44), wingY - 0.01, wingZ);
+          const plate = new THREE.Mesh(new THREE.BoxGeometry(0.02, high ? 0.24 : 0.17, 0.36), carbonMat);
+          plate.position.set(side * (m.halfW * 0.88), wingY - 0.01, wingZ);
           plate.castShadow = true;
           partsGroup.add(plate);
         }
       }
     }
 
-    // Widebody fender flares
+    // Widebody fender flares — aligned to actual wheel centers when detected
     if (parts.widebody === 'street') {
-      const flareMat = carbonMat;
-      const archGeo = new THREE.TorusGeometry(size.y * 0.30, 0.045, 10, 28, Math.PI);
-      const wheelZOff = size.z * 0.30;
-      for (const side of [-1, 1]) {
-        for (const wz of [center.z + wheelZOff, center.z - wheelZOff]) {
-          const arch = new THREE.Mesh(archGeo, flareMat);
-          arch.position.set(side * (size.x * 0.46), size.y * 0.27, wz);
+      if (m.wheelCenters.length >= 2) {
+        for (const wc of m.wheelCenters) {
+          const arch = new THREE.Mesh(new THREE.TorusGeometry(wc.r * 0.94, 0.048, 10, 28, Math.PI), carbonMat);
+          arch.position.set(wc.x > 0 ? m.halfW * 0.98 : -m.halfW * 0.98, wc.y + 0.02, wc.z);
           arch.rotation.y = Math.PI / 2;
           partsGroup.add(arch);
+        }
+      } else {
+        const archGeo = new THREE.TorusGeometry(size.y * 0.28, 0.045, 10, 28, Math.PI);
+        const wheelZOff = size.z * 0.30;
+        for (const side of [-1, 1]) {
+          for (const wz of [center.z + wheelZOff, center.z - wheelZOff]) {
+            const arch = new THREE.Mesh(archGeo, carbonMat);
+            arch.position.set(side * (m.halfW * 0.98), m.sillY + 0.14, wz);
+            arch.rotation.y = Math.PI / 2;
+            partsGroup.add(arch);
+          }
         }
       }
     }
 
-    // Exhaust Tips (real hollow titanium/chrome cylinders)
+    // Exhaust Tips — mounted flush at rear bumper/diffuser height
     if (parts.exhaust && parts.exhaust !== 'stock') {
       const tipMat = new THREE.MeshStandardMaterial({ color: 0x9aa8ba, metalness: 0.96, roughness: 0.18 });
       const ringTipMat = new THREE.MeshStandardMaterial({ color: 0x4b74ff, metalness: 0.95, roughness: 0.2 });
+      const exY = m.rearY + 0.05;
+      const exZ = m.rearZEdge + frontZ * 0.04;
       const xs = parts.exhaust === 'quad' ? [-0.46, -0.34, 0.34, 0.46] : [-0.36, 0.36];
       for (const tx of xs) {
         const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.16, 20, 1, true), tipMat);
         pipe.rotation.x = Math.PI / 2;
-        pipe.position.set(tx, lowY + 0.08, rZ - frontZ * 0.03);
+        pipe.position.set(tx, exY, exZ);
         partsGroup.add(pipe);
         const rim = new THREE.Mesh(new THREE.TorusGeometry(0.047, 0.008, 8, 20), ringTipMat);
-        rim.position.set(tx, lowY + 0.08, rZ - frontZ * 0.10);
+        rim.position.set(tx, exY, exZ - frontZ * 0.07);
         partsGroup.add(rim);
       }
     }
@@ -1258,13 +1356,20 @@ export function createAutoModStudio(container, callbacks = {}) {
       return;
     }
 
-    // Check if user clicked an openable door/hood/trunk/sunroof
+    // Check if user clicked an openable door/hood/trunk/sunroof (walk ancestors too)
+    let matched = null;
     for (const item of Object.values(openables)) {
-      if (item.meshes.has(hit.object)) {
-        item.target = item.target > 0.5 ? 0 : 1;
-        callbacks.onComponentClick?.(item.key, item.target > 0.5, item.label);
-        break;
+      if (item.meshes.has(hit.object)) { matched = item; break; }
+      let p = hit.object.parent;
+      while (p) {
+        if (p === item.node) { matched = item; break; }
+        p = p.parent;
       }
+      if (matched) break;
+    }
+    if (matched) {
+      matched.target = matched.target > 0.5 ? 0 : 1;
+      callbacks.onComponentClick?.(matched.key, matched.target > 0.5, matched.label);
     }
   });
 

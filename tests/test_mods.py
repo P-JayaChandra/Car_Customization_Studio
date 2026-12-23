@@ -28,8 +28,9 @@ class ExteriorInteriorModTests(unittest.TestCase):
         self.assertNotIn("ajax.googleapis.com", studio_html)
         self.assertIn('type="importmap"', studio_html)
         self.assertIn("/vendor/three/build/three.module.min.js", studio_html)
-        self.assertIn('src="/app.js"', studio_html)
+        self.assertIn('src="/app.js', studio_html)
         self.assertIn('href="/"', studio_html)
+        self.assertIn('id="doorsToggle"', studio_html)
 
     def test_hidden_overlays_cannot_block_viewport(self):
         css = (STATIC / "style.css").read_text(encoding="utf-8")
