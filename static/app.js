@@ -586,8 +586,15 @@ function applyTheme(t,persist=true){
  if(viewer){
   viewer.exposure=Number(theme.exposure);
   viewer.shadowIntensity=Number(theme.shadow);
-  if(theme.autoRotate&&!theme.reducedMotion)viewer.setAttribute("auto-rotate","");
+  const rotating=Boolean(theme.autoRotate&&!theme.reducedMotion);
+  if(rotating)viewer.setAttribute("auto-rotate","");
   else viewer.removeAttribute("auto-rotate");
+  const rBtn=$("#rotateToggle");
+  if(rBtn){
+   rBtn.classList.toggle("active",rotating);
+   rBtn.setAttribute("aria-pressed",String(rotating));
+   rBtn.textContent=rotating?"ROTATE: ON":"ROTATE: OFF";
+  }
  }
  const pairs=[["themeBg",theme.bg],["themePanel",theme.panel],["themeSurface",theme.surface],["themeLine",theme.line],["themeAccent",theme.accent],["themeText",theme.text],["themeMuted",theme.muted],["themeStage",theme.stage]];
  for(const [id,val] of pairs){const el=$("#"+id);if(el)el.value=val;const hx=$("#"+id+"Hex");if(hx)hx.textContent=String(val).toUpperCase();}
@@ -637,6 +644,12 @@ function initTheme(){
  $("#themeExposure")?.addEventListener("input",e=>{applyTheme({...theme,exposure:Number(e.target.value)});});
  $("#themeShadow")?.addEventListener("input",e=>{applyTheme({...theme,shadow:Number(e.target.value)});});
  $("#themeAutoRotate")?.addEventListener("change",e=>{applyTheme({...theme,autoRotate:e.target.checked});});
+ $("#rotateToggle")?.addEventListener("click",()=>{
+  const next=!theme.autoRotate;
+  const reduced=next?false:theme.reducedMotion;
+  applyTheme({...theme,autoRotate:next,reducedMotion:reduced});
+  $("#notice").textContent=next?"Auto-rotation turned ON.":"Auto-rotation turned OFF.";
+ });
  $("#themeReducedMotion")?.addEventListener("change",e=>{applyTheme({...theme,reducedMotion:e.target.checked});});
  $("#exportThemeBtn")?.addEventListener("click",()=>{
   const blob=new Blob([JSON.stringify({preset:activeThemePreset,theme},null,2)],{type:"application/json"});
