@@ -25,21 +25,23 @@
 <div class="detail-row"><span>File</span><b id="modelName">Porsche 911 Carrera 4S</b></div><div class="detail-row"><span>Format</span><b id="modelFormat">GLB · DRACO</b></div><div class="detail-row"><span>Controls</span><b>Rotate · Zoom · Pan</b></div>
 </aside>
 <section class="stage">
-<div class="stage-top"><span><span class="live-dot"></span> LIVE 3D VIEWPORT</span><div class="stage-actions"><button id="interiorCam" class="ghost" type="button">COCKPIT VIEW</button><button id="resetCamera" class="ghost" type="button">RESET VIEW</button><button id="fullscreen" class="ghost" type="button">⛶ FULLSCREEN</button></div></div>
+<div class="stage-top"><span><span class="live-dot"></span> LIVE 3D VIEWPORT</span><div class="stage-actions"><button id="xrayToggle" class="ghost" type="button" aria-pressed="false">CLEAR GLASS</button><button id="interiorCam" class="ghost" type="button">COCKPIT VIEW</button><button id="resetCamera" class="ghost" type="button">RESET VIEW</button><button id="fullscreen" class="ghost" type="button">⛶ FULLSCREEN</button></div></div>
 <div class="viewer-wrap" id="viewerWrap">
 <model-viewer id="carViewer" src="/assets/cars/coupe.glb" bounds="tight" camera-controls auto-rotate shadow-intensity="1.2" shadow-softness="0.85" exposure="1.15" environment-image="neutral" tone-mapping="aces" interaction-prompt="none" camera-orbit="35deg 75deg auto" min-camera-orbit="auto 15deg auto" max-camera-orbit="auto 90deg auto" field-of-view="30deg" ar aria-label="Interactive 3D car model">
 <div slot="progress-bar" class="progress"><div class="progress-fill"></div></div>
 <div slot="error" class="viewer-error">Could not load demo model. Import a local GLB/GLTF file from the left panel.</div>
 </model-viewer>
 <div class="viewer-hint">DRAG TO ROTATE <span>·</span> SCROLL TO ZOOM <span>·</span> RIGHT-CLICK TO PAN</div>
+<div id="placementBanner" class="placement-banner" hidden>CLICK ANY SPOT ON THE 3D CAR TO PLACE LED · PRESS ESC TO STOP</div>
 </div>
 <div class="stage-bottom"><div><small>SELECTED VEHICLE</small><b id="vehicleTitle">PORSCHE 911 CARRERA 4S</b></div><div class="swatches"><button class="swatch active" data-color="#b8c5d4" style="--swatch:#b8c5d4" title="Silver"></button><button class="swatch" data-color="#151922" style="--swatch:#151922" title="Black"></button><button class="swatch" data-color="#b3212d" style="--swatch:#b3212d" title="Red"></button><button class="swatch" data-color="#164b80" style="--swatch:#164b80" title="Blue"></button><button class="swatch" data-color="#f1f0e8" style="--swatch:#f1f0e8" title="Pearl"></button></div></div>
 </section>
 <aside class="panel right">
 <div class="panel-head"><span>02 — CUSTOMIZE</span><span class="muted">LIVE CHANGES</span></div>
-<div class="mode-switch" id="modeSwitch" role="tablist" aria-label="Modification zone">
+<div class="mode-switch mode-switch-3" id="modeSwitch" role="tablist" aria-label="Modification zone">
 <button type="button" class="mode-btn active" data-mode="exterior" role="tab" aria-selected="true">EXTERIOR</button>
 <button type="button" class="mode-btn" data-mode="interior" role="tab" aria-selected="false">INTERIOR</button>
+<button type="button" class="mode-btn" data-mode="leds" role="tab" aria-selected="false">LED STUDIO</button>
 </div>
 <div class="tabs subtabs" id="tabs"></div>
 <div id="zoneStatus" class="zone-status">Checking loaded model materials…</div>

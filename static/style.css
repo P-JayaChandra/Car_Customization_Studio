@@ -229,6 +229,144 @@ model-viewer { width: 100%; height: 100%; min-height: 460px; background: transpa
   gap: 6px;
   margin-top: 14px;
 }
+.mode-switch-3 { grid-template-columns: repeat(3, 1fr); }
+.ghost.active {
+  border-color: var(--acid);
+  color: var(--acid);
+  background: color-mix(in srgb, var(--acid) 14%, transparent);
+}
+.placement-banner {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: color-mix(in srgb, var(--acid) 92%, #000);
+  color: var(--accent-ink);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  padding: 8px 14px;
+  border-radius: var(--radius);
+  pointer-events: none;
+  z-index: 12;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+}
+.viewer-wrap.placing-led,
+.viewer-wrap.placing-led model-viewer { cursor: crosshair; }
+
+/* Real 3D surface-anchored LED emitters */
+.led-hotspot {
+  --led-color: #00f0ff;
+  --led-size: 16px;
+  --led-opacity: 0.95;
+  position: relative;
+  width: var(--led-size);
+  height: var(--led-size);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle, #ffffff 0%, var(--led-color) 38%, transparent 72%);
+  box-shadow:
+    0 0 calc(var(--led-size) * 0.65) var(--led-color),
+    0 0 calc(var(--led-size) * 1.45) var(--led-color),
+    0 0 calc(var(--led-size) * 2.4) color-mix(in srgb, var(--led-color) 65%, transparent);
+  opacity: var(--led-opacity);
+  pointer-events: auto;
+  cursor: pointer;
+  transform: translate(-50%, -50%);
+  mix-blend-mode: screen;
+}
+.led-hotspot.shape-strip {
+  width: calc(var(--led-size) * 2.9);
+  height: max(5px, calc(var(--led-size) * 0.34));
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, var(--led-color) 18%, #ffffff 50%, var(--led-color) 82%, transparent);
+}
+.led-hotspot.shape-underglow {
+  width: calc(var(--led-size) * 3.8);
+  height: calc(var(--led-size) * 1.9);
+  background: radial-gradient(ellipse, var(--led-color) 0%, color-mix(in srgb, var(--led-color) 65%, transparent) 42%, transparent 76%);
+  filter: blur(4px);
+  box-shadow: 0 0 calc(var(--led-size) * 2.2) var(--led-color);
+}
+.led-hotspot.shape-pin {
+  width: max(6px, calc(var(--led-size) * 0.45));
+  height: max(6px, calc(var(--led-size) * 0.45));
+  background: radial-gradient(circle, #fff 0%, var(--led-color) 55%, transparent 80%);
+}
+.led-hotspot.is-off { opacity: 0.08; box-shadow: none; filter: none; animation: none !important; }
+.led-hotspot.effect-pulse { animation: led-pulse 1.1s ease-in-out infinite; }
+.led-hotspot.effect-breathe { animation: led-breathe 2.6s ease-in-out infinite; }
+.led-hotspot.effect-strobe { animation: led-strobe 0.42s steps(2, end) infinite; }
+.led-hotspot.effect-rainbow { animation: led-rainbow 2.8s linear infinite; }
+
+@keyframes led-pulse {
+  0%, 100% { transform: translate(-50%, -50%) scale(0.92); opacity: var(--led-opacity); }
+  50% { transform: translate(-50%, -50%) scale(1.22); opacity: 1; }
+}
+@keyframes led-breathe {
+  0%, 100% { opacity: calc(var(--led-opacity) * 0.35); transform: translate(-50%, -50%) scale(0.86); }
+  50% { opacity: var(--led-opacity); transform: translate(-50%, -50%) scale(1.12); }
+}
+@keyframes led-strobe {
+  0% { opacity: 1; }
+  50% { opacity: 0.08; }
+}
+@keyframes led-rainbow {
+  from { filter: hue-rotate(0deg); }
+  to { filter: hue-rotate(360deg); }
+}
+
+.preset-kit-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
+.kit-btn {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--white);
+  padding: 8px 6px;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.7px;
+  cursor: pointer;
+}
+.kit-btn:hover { border-color: var(--acid); color: var(--acid); }
+.led-list { display: flex; flex-direction: column; gap: 6px; max-height: 210px; overflow-y: auto; margin-top: 10px; }
+.led-item {
+  display: grid;
+  grid-template-columns: 14px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-size: 9px;
+}
+.led-item-dot { width: 12px; height: 12px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.35); }
+.led-item-meta b { display: block; color: var(--white); font-size: 9px; }
+.led-item-meta span { display: block; color: var(--muted); font-size: 8px; }
+.led-item-actions { display: flex; gap: 4px; }
+.led-mini-btn {
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--muted);
+  font-size: 8px;
+  padding: 4px 6px;
+  cursor: pointer;
+}
+.led-mini-btn:hover { border-color: var(--acid); color: var(--acid); }
+.place-led-btn.active {
+  background: #ff4d5a;
+  color: #fff;
+  animation: led-btn-glow 1.2s ease-in-out infinite;
+}
+@keyframes led-btn-glow {
+  0%, 100% { box-shadow: 0 0 0 rgba(255, 77, 90, 0); }
+  50% { box-shadow: 0 0 18px rgba(255, 77, 90, 0.55); }
+}
+.cam-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 10px; }
+.part-focus-note { font-size: 9px; color: var(--muted); margin-top: 6px; line-height: 1.4; }
 .mode-btn {
   background: var(--surface);
   border: 1px solid var(--line);
