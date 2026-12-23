@@ -3,6 +3,8 @@ from pathlib import Path
 from urllib.parse import urlparse
 import json, sqlite3, uuid
 
+import profile as profile_store
+
 BASE = Path(__file__).resolve().parent
 DB = BASE / "automod.db"
 STATIC = BASE / "static"
@@ -37,6 +39,7 @@ OPTIONS = {
 def db():
     con=sqlite3.connect(DB); con.row_factory=sqlite3.Row
     con.execute("CREATE TABLE IF NOT EXISTS builds(id TEXT PRIMARY KEY,name TEXT,car_id TEXT,config TEXT,created_at TEXT DEFAULT CURRENT_TIMESTAMP)")
+    profile_store.ensure_profile_table(con)
     return con
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self,*a,**kw): super().__init__(*a,directory=str(STATIC),**kw)
@@ -47,6 +50,10 @@ class Handler(SimpleHTTPRequestHandler):
         if p=="/api/cars": return self.sendj({"cars":CARS,"options":{k:[{"id":i,"name":n,"price":v} for i,n,v in x] for k,x in OPTIONS.items()}})
         if p=="/api/builds":
             con=db(); rows=[dict(r) for r in con.execute("SELECT * FROM builds ORDER BY created_at DESC")]; con.close(); return self.sendj(rows)
+        if p=="/api/profile":
+            con=db()
+            try: return self.sendj(profile_store.get_profile(con))
+            finally: con.close()
         return super().do_GET()
     def do_POST(self):
         if urlparse(self.path).path!="/api/builds": return self.sendj({"error":"Not found"},404)
@@ -56,8 +63,24 @@ class Handler(SimpleHTTPRequestHandler):
             bid=uuid.uuid4().hex[:8]; con=db(); con.execute("INSERT INTO builds(id,name,car_id,config) VALUES(?,?,?,?)",(bid,str(x.get("name","My build"))[:80],x["car_id"],json.dumps(x.get("config",{})))); con.commit(); con.close()
             return self.sendj({"id":bid},201)
         except Exception as e: return self.sendj({"error":str(e)},400)
+    def do_PUT(self):
+        if urlparse(self.path).path!="/api/profile": return self.sendj({"error":"Not found"},404)
+        try:
+            length=int(self.headers.get("Content-Length",0))
+            payload=json.loads(self.rfile.read(length))
+            con=db()
+            try: return self.sendj(profile_store.save_profile(con,payload))
+            finally: con.close()
+        except Exception as e: return self.sendj({"error":str(e)},400)
     def do_DELETE(self):
-        bid=urlparse(self.path).path.rsplit("/",1)[-1]; con=db(); con.execute("DELETE FROM builds WHERE id=?",(bid,)); con.commit(); con.close(); return self.sendj({"deleted":True})
+        p=urlparse(self.path).path
+        if p=="/api/profile":
+            con=db()
+            try: return self.sendj(profile_store.reset_profile(con))
+            finally: con.close()
+        if p.startswith("/api/builds/"):
+            bid=p.rsplit("/",1)[-1]; con=db(); con.execute("DELETE FROM builds WHERE id=?",(bid,)); con.commit(); con.close(); return self.sendj({"deleted":True})
+        return self.sendj({"error":"Not found"},404)
     def log_message(self,fmt,*args): print("AutoMod:",fmt%args)
 if __name__=="__main__":
     db().close(); print("AutoMod: http://127.0.0.1:8000"); ThreadingHTTPServer(("127.0.0.1",8000),Handler).serve_forever()
