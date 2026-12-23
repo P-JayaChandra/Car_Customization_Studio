@@ -43,18 +43,19 @@ python -m unittest discover -s tests -v
 The tests use a temporary SQLite database and an ephemeral local HTTP port; they do not modify your normal AutoMod database.
 
 
-## 3D Vehicle Studio
+## 3D Vehicle Studio (100% Offline Three.js)
 
-The front end now uses Google's open-source `<model-viewer>` web component to display real GLB/GLTF assets with orbit, zoom, pan and fullscreen controls. The demo coupe is a generic CC0 asset from 3DAssets.dev (not a BMW/Mercedes/Ferrari-branded model). The page includes links to independent free model libraries and accepts local `.glb` / `.gltf` uploads.
+The front end runs on a **locally vendored Three.js r170 engine** (`static/vendor/three/`) with `EffectComposer` + `UnrealBloomPass`, `OrbitControls`, `RoomEnvironment` PBR reflections, and local **DRACO** and **KTX2/Basis** decoders — zero external CDN calls are required.
 
-### 3D customization notes
-- Body paint, metallic and roughness are applied to compatible model materials.
-- Wheel colour and glass tint are applied when the imported model has separately named wheel/glass materials.
-- Swapping bumpers, spoilers, brakes, seats, exhausts and other physical geometry requires those parts to exist as separate meshes in the imported model. The interface reports when a compatible material is not found; it does not pretend to perform a geometry swap.
-- Branded manufacturer models are not bundled because their redistribution rights vary. Import a model you have permission to use.
-- The demo GLB and model-viewer runtime are loaded from their public hosts, so the demo requires an internet connection. Imported local GLB files are read locally in your browser.
+- **Flagship openable model (`concept.glb`)**: Khronos Car Concept (CC BY 4.0) with hinge-animated driver/passenger doors, hood revealing the engine bay, rear hatch/trunk, removable/sliding roof panel, full interior (steering wheel, dashboard, seats, pedals, door cards), and separated optical lights/brakes.
+- **Realistic Lighting System (`LIGHTS`)**: LED headlight housings, DRL blades, volumetric translucent beam cones + real `SpotLight` ground projection, fog lights, tail/brake light bars, reverse lights, blinking amber turn indicators/hazards, and interior ambient strip lighting.
+- **First-Person Interior View (`INTERIOR`)**: Smooth camera transition straight into the driver's seat, plus passenger, dashboard, and exit views, with upholstery, cabin/dash, carbon trim, carpet, and ambient LED controls.
+- **Openable Components (`OPEN`)**: Realistic hinge rotation animations controlled via buttons or direct clicking on the 3D doors, hood, rear hatch, and roof panel.
+- **Aftermarket 3D Aero Parts (`EXTERIOR`)**: Real added 3D carbon front splitter (street/track with struts), side skirts, rear wing (ducktail/GT/high-mount), widebody fender flares, dual/quad titanium exhaust tips, wheel size scaling, ride height suspension slider, and Gloss/Metallic/Satin/Matte/Mirror Chrome finishes.
+- **LED Studio (`LEDS`)**: Raycast click-anywhere 3D LED attachment + Quick Kits (Underglow, Cabin Ambient, Grille Bar, Wheel Wells) with real `PointLight` illumination on the first 4 active emitters and animated effects (`solid`, `pulse`, `breathe`, `rainbow`, `strobe`).
+- **Camera Bar & History**: One-click `3/4`, `FRONT`, `REAR`, `LEFT`, `RIGHT`, `TOP`, `DRIVER SEAT`, and `ENGINE BAY` presets, plus `UNDO` / `REDO` (`Ctrl+Z` / `Ctrl+Y`), installed parts summary, local `.glb`/`.gltf` import, and SQLite garage persistence.
 
-Credits: Grand touring coupe by 3DAssets.dev, CC0 1.0 Universal. Asset page: https://3dassets.dev/assets/car-park-and-road-vehicle-fleet-coupe-ea7addee
+See [`static/assets/cars/CREDITS.md`](static/assets/cars/CREDITS.md) for all model credits and licenses. Note that only models whose GLB geometry actually contains separate door/hood/engine/interior meshes support those specific features; AutoMod reports each model's capabilities honestly and never fakes missing geometry.
 
 ## Local vehicle catalogue
 

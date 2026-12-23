@@ -11,6 +11,7 @@ STATIC = BASE / "static"
 CARS = json.loads((STATIC / "cars.json").read_text(encoding="utf-8"))
 # Backward-compatible IDs retained for existing saved builds and API tests.
 CARS.extend([
+ {"id":"concept","brand":"AutoMod","model":"Concept GT (Openable Flagship)","year":2026,"display":"AutoMod Concept GT — Full Openable + Interior + Engine","category":"Sports","template":"concept","model_file":"/assets/cars/concept.glb"},
  {"id":"coupe","brand":"AutoMod","model":"Grand Touring Coupe","year":2026,"display":"AutoMod Grand Touring Coupe","category":"Sports","template":"coupe","model_file":"/assets/cars/coupe.glb"},
  {"id":"hyper","brand":"AutoMod","model":"Hypercar X","year":2026,"display":"AutoMod Hypercar X","category":"Supercar","template":"supercar","model_file":"/assets/cars/supercar.glb"},
  {"id":"sedan","brand":"AutoMod","model":"Executive Sedan","year":2026,"display":"AutoMod Executive Sedan","category":"Sedan","template":"sedan","model_file":"/assets/cars/sedan.glb"},
@@ -42,6 +43,14 @@ def db():
     profile_store.ensure_profile_table(con)
     return con
 class Handler(SimpleHTTPRequestHandler):
+    extensions_map = {
+        **SimpleHTTPRequestHandler.extensions_map,
+        ".js": "application/javascript",
+        ".mjs": "application/javascript",
+        ".wasm": "application/wasm",
+        ".glb": "model/gltf-binary",
+        ".gltf": "model/gltf+json",
+    }
     def __init__(self,*a,**kw): super().__init__(*a,directory=str(STATIC),**kw)
     def sendj(self,data,status=200):
         body=json.dumps(data).encode(); self.send_response(status); self.send_header("Content-Type","application/json"); self.send_header("Content-Length",str(len(body))); self.end_headers(); self.wfile.write(body)

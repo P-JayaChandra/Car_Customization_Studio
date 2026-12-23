@@ -4,10 +4,27 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AutoMod — 3D Vehicle Studio</title>
 <link rel="stylesheet" href="/style.css">
-<script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js"></script>
+<script type="importmap">
+{
+  "imports": {
+    "three": "/vendor/three/build/three.module.min.js",
+    "three/addons/": "/vendor/three/jsm/"
+  }
+}
+</script>
 </head>
 <body>
-<header class="nav"><a class="brand" href="/">AUTOMOD<span> / STUDIO</span></a><div class="nav-right"><span class="live-dot"></span> LOCAL CONFIGURATOR <a href="#profile">PROFILE</a> <a href="#garage">GARAGE</a> <button id="openTheme" class="theme-toggle" type="button" aria-controls="themeDrawer" aria-expanded="false">THEME</button></div></header>
+<header class="nav">
+<a class="brand" href="/">AUTOMOD<span> / 3D STUDIO</span></a>
+<div class="nav-right">
+<span class="live-dot"></span> OFFLINE THREE.JS
+<button id="undoBtn" class="nav-btn" type="button" title="Undo (Ctrl+Z)" disabled>UNDO</button>
+<button id="redoBtn" class="nav-btn" type="button" title="Redo (Ctrl+Y)" disabled>REDO</button>
+<a href="#profile">PROFILE</a>
+<a href="#garage">GARAGE</a>
+<button id="openTheme" class="theme-toggle" type="button" aria-controls="themeDrawer" aria-expanded="false">THEME</button>
+</div>
+</header>
 <main>
 <section class="intro"><div><div class="eyebrow">BUILD WITHOUT BOUNDARIES</div><h1>YOUR CAR.<br><i>YOUR RULES.</i></h1><p>Search a locally bundled vehicle catalogue, load local 3D previews and create your own spec — no car-data APIs.</p></div><div class="intro-meta"><span>01 / SELECT</span><span>02 / CUSTOMIZE</span><span>03 / SAVE</span></div></section>
 <section class="workspace">
@@ -22,33 +39,59 @@
 <div class="upload-zone" id="dropZone"><input id="modelFile" type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json"><div class="upload-icon">＋</div><b>Import your car</b><small>Drop a .GLB / .GLTF file here or browse</small></div>
 <div class="model-note">For exact BMW, Mercedes, Audi, Lamborghini and other branded models, import a licensed 3D model file. AutoMod does not fake manufacturer models.</div>
 <div class="panel-head subhead"><span>MODEL DETAILS</span></div>
-<div class="detail-row"><span>File</span><b id="modelName">Porsche 911 Carrera 4S</b></div><div class="detail-row"><span>Format</span><b id="modelFormat">GLB · DRACO</b></div><div class="detail-row"><span>Controls</span><b>Rotate · Zoom · Pan</b></div>
+<div class="detail-row"><span>File</span><b id="modelName">Khronos Concept GT</b></div><div class="detail-row"><span>Format</span><b id="modelFormat">GLB · LOCAL</b></div><div class="detail-row"><span>Capabilities</span><b id="modelCaps">Loading…</b></div>
+<div class="panel-head subhead"><span>INSTALLED MODS</span></div>
+<div id="installedSummary" class="installed-summary">Factory spec</div>
 </aside>
 <section class="stage">
-<div class="stage-top"><span><span class="live-dot"></span> LIVE 3D VIEWPORT</span><div class="stage-actions"><button id="rotateToggle" class="ghost active" type="button" aria-pressed="true" title="Toggle automatic vehicle rotation">ROTATE: ON</button><button id="xrayToggle" class="ghost" type="button" aria-pressed="false">CLEAR GLASS</button><button id="interiorCam" class="ghost" type="button">COCKPIT VIEW</button><button id="resetCamera" class="ghost" type="button">RESET VIEW</button><button id="fullscreen" class="ghost" type="button">⛶ FULLSCREEN</button></div></div>
+<div class="stage-top">
+<span><span class="live-dot"></span> LIVE 3D VIEWPORT</span>
+<div class="stage-actions">
+<button id="rotateToggle" class="ghost active" type="button" aria-pressed="true" title="Toggle automatic vehicle rotation">ROTATE: ON</button>
+<button id="xrayToggle" class="ghost" type="button" aria-pressed="false" title="Make windows transparent to inspect interior">CLEAR GLASS</button>
+<button id="interiorCam" class="ghost" type="button" title="First-person driver seat view">INTERIOR VIEW</button>
+<button id="resetCamera" class="ghost" type="button" title="Reset camera to perspective view">RESET VIEW</button>
+<button id="fullscreen" class="ghost" type="button" title="Toggle fullscreen viewport">⛶ FULLSCREEN</button>
+</div>
+</div>
 <div class="viewer-wrap" id="viewerWrap">
-<model-viewer id="carViewer" src="/assets/cars/coupe.glb" bounds="tight" camera-controls auto-rotate shadow-intensity="1.2" shadow-softness="0.85" exposure="1.15" environment-image="neutral" tone-mapping="aces" interaction-prompt="none" camera-orbit="35deg 75deg auto" min-camera-orbit="auto 15deg auto" max-camera-orbit="auto 90deg auto" field-of-view="30deg" ar aria-label="Interactive 3D car model">
-<div slot="progress-bar" class="progress"><div class="progress-fill"></div></div>
-<div slot="error" class="viewer-error">Could not load demo model. Import a local GLB/GLTF file from the left panel.</div>
-</model-viewer>
-<div class="viewer-hint">DRAG TO ROTATE <span>·</span> SCROLL TO ZOOM <span>·</span> RIGHT-CLICK TO PAN</div>
+<div id="threeCanvasHost" class="three-canvas-host" aria-label="Interactive 3D car studio"></div>
+<div id="loaderOverlay" class="loader-overlay"><div class="loader-box"><b id="loaderText">Initializing local Three.js studio…</b><div class="progress"><div id="loaderFill" class="progress-fill"></div></div></div></div>
+<div id="viewerError" class="viewer-error" hidden>Could not load model. Import a local GLB/GLTF file from the left panel.</div>
+<div class="viewer-hint">DRAG TO ROTATE <span>·</span> SCROLL TO ZOOM <span>·</span> RIGHT-CLICK TO PAN <span>·</span> CLICK DOORS/HOOD TO OPEN</div>
 <div id="placementBanner" class="placement-banner" hidden>CLICK ANY SPOT ON THE 3D CAR TO PLACE LED · PRESS ESC TO STOP</div>
 </div>
-<div class="stage-bottom"><div><small>SELECTED VEHICLE</small><b id="vehicleTitle">PORSCHE 911 CARRERA 4S</b></div><div class="swatches"><button class="swatch active" data-color="#b8c5d4" style="--swatch:#b8c5d4" title="Silver"></button><button class="swatch" data-color="#151922" style="--swatch:#151922" title="Black"></button><button class="swatch" data-color="#b3212d" style="--swatch:#b3212d" title="Red"></button><button class="swatch" data-color="#164b80" style="--swatch:#164b80" title="Blue"></button><button class="swatch" data-color="#f1f0e8" style="--swatch:#f1f0e8" title="Pearl"></button></div></div>
+<div class="camera-bar" id="cameraBar" role="toolbar" aria-label="Camera views">
+<button type="button" class="cam-chip active" data-cam="perspective">3/4 VIEW</button>
+<button type="button" class="cam-chip" data-cam="front">FRONT</button>
+<button type="button" class="cam-chip" data-cam="rear">REAR</button>
+<button type="button" class="cam-chip" data-cam="left">LEFT</button>
+<button type="button" class="cam-chip" data-cam="right">RIGHT</button>
+<button type="button" class="cam-chip" data-cam="top">TOP</button>
+<button type="button" class="cam-chip" data-cam="interior">DRIVER SEAT</button>
+<button type="button" class="cam-chip" data-cam="engine">ENGINE BAY</button>
+</div>
+<div class="stage-bottom"><div><small>SELECTED VEHICLE</small><b id="vehicleTitle">KHRONOS CONCEPT GT (OPENABLE)</b></div><div class="swatches"><button class="swatch active" data-color="#b8c5d4" style="--swatch:#b8c5d4" title="Silver"></button><button class="swatch" data-color="#151922" style="--swatch:#151922" title="Black"></button><button class="swatch" data-color="#b3212d" style="--swatch:#b3212d" title="Red"></button><button class="swatch" data-color="#164b80" style="--swatch:#164b80" title="Blue"></button><button class="swatch" data-color="#f1f0e8" style="--swatch:#f1f0e8" title="Pearl"></button><button class="swatch" data-color="#d8f36a" style="--swatch:#d8f36a" title="Acid Lime"></button></div></div>
 </section>
 <aside class="panel right">
-<div class="panel-head"><span>02 — CUSTOMIZE</span><span class="muted">LIVE CHANGES</span></div>
-<div class="mode-switch mode-switch-3" id="modeSwitch" role="tablist" aria-label="Modification zone">
+<div class="panel-head"><span>02 — CUSTOMIZE</span><span class="muted">LIVE 3D</span></div>
+<div class="mode-switch mode-switch-5" id="modeSwitch" role="tablist" aria-label="Modification zone">
 <button type="button" class="mode-btn active" data-mode="exterior" role="tab" aria-selected="true">EXTERIOR</button>
 <button type="button" class="mode-btn" data-mode="interior" role="tab" aria-selected="false">INTERIOR</button>
-<button type="button" class="mode-btn" data-mode="leds" role="tab" aria-selected="false">LED STUDIO</button>
+<button type="button" class="mode-btn" data-mode="lights" role="tab" aria-selected="false">LIGHTS</button>
+<button type="button" class="mode-btn" data-mode="open" role="tab" aria-selected="false">OPEN</button>
+<button type="button" class="mode-btn" data-mode="leds" role="tab" aria-selected="false">LEDS</button>
 </div>
 <div class="tabs subtabs" id="tabs"></div>
-<div id="zoneStatus" class="zone-status">Checking loaded model materials…</div>
+<div id="zoneStatus" class="zone-status">Checking loaded model capabilities…</div>
 <div class="tab-content" id="tabContent"></div>
 <div class="panel-head subhead"><span>BUILD ACTIONS</span></div>
-<button class="primary-btn" id="saveBuild">SAVE CONFIGURATION</button><button class="secondary-btn" id="exportConfig">EXPORT BUILD JSON</button><button class="secondary-btn" id="resetBuild">RESET MODS</button>
-<div class="notice" id="notice">Changes apply to compatible materials in the loaded 3D model. Part swaps require matching meshes in the model.</div>
+<button class="primary-btn" id="saveBuild">SAVE BUILD</button>
+<div class="action-pair">
+<button class="secondary-btn" id="exportConfig">EXPORT JSON</button>
+<button class="secondary-btn" id="resetBuild">RESET MODS</button>
+</div>
+<div class="notice" id="notice">100% offline Three.js PBR studio. Flagship Concept GT includes openable doors, hood, engine bay, rear hatch, roof panel, and full interior.</div>
 </aside>
 </section>
 <section id="profile" class="profile">
@@ -141,5 +184,5 @@
 </div>
 <div class="notice" id="themeNotice">Customize colors, corners, fonts, density, and 3D lighting. Saved automatically in this browser.</div>
 </aside>
-<script src="/app.js"></script>
+<script type="module" src="/app.js"></script>
 </body></html>
