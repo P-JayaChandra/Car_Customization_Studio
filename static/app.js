@@ -1,31 +1,42 @@
 const $=s=>document.querySelector(s);
 const viewer=$("#carViewer");
-let modelUrl=viewer.getAttribute("src"),modelLabel="Generic coupe preview",currentTab="paint",catalogue=[],selectedCarId="generic-coupe";
+let modelUrl=viewer.getAttribute("src"),modelLabel="Porsche 911 Carrera 4S (Coupe preview)",currentTab="paint",catalogue=[],selectedCarId="generic-coupe";
 let config={bodyColor:"#b8c5d4",finish:"0.15",metallic:.65,roughness:.24,glassTint:"#6d8296",wheelColor:"#171a20"};
 const defaultUrl="/assets/cars/coupe.glb";
 function hexRgb(hex){return [1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255)}
 function materials(){return viewer.model?.materials||[]}
+function findBodyMaterials(){
+ const mats=materials();
+ const exclude=/glass|window|windshield|tyre|tire|rubber|plastic|trim|chrome|wheel|rim|alloy|disc|brake|caliper|lamp|light|taillight|headlight|projector|signal|interior|seat|leather|carpet|dashboard|floormat|logo|badge|license|carbon|intake|void|mechanical|hardware|dome/i;
+ const explicit=mats.filter(m=>/paint|body_color|bodycolor|car_paint|carpaint/i.test(m.name||"")&&!exclude.test(m.name||""));
+ if(explicit.length)return explicit;
+ return mats.filter(m=>!exclude.test(m.name||"")&&!/metal/i.test(m.name||""));
+}
 function applyBody(){
  if(!viewer.model)return;
- const exclude=/glass|window|tyre|tire|rubber|plastic|trim|chrome|metal|wheel|brake|lamp|light|interior|seat/i;
+ const targets=findBodyMaterials();
  let count=0;
- for(const m of materials()){
-   if(exclude.test(m.name||""))continue;
+ for(const m of targets){
    const p=m.pbrMetallicRoughness;
    try{p.setBaseColorFactor([...hexRgb(config.bodyColor),1]);p.setMetallicFactor(Number(config.metallic));p.setRoughnessFactor(Number(config.roughness));count++}catch(e){}
  }
- $("#notice").textContent=count?`Paint applied to ${count} compatible material(s). Some models combine body and trim into one material.`:"Model loaded. No editable body material was detected.";
+ $("#notice").textContent=count?`Paint applied to ${count} body material(s): ${targets.map(m=>m.name||"unnamed").join(", ")}.`:"Model loaded. No editable body material was detected.";
 }
 function applyGlass(){
  if(!viewer.model)return;
  let count=0;
- for(const m of materials())if(/glass|window|windshield/i.test(m.name||"")){try{m.pbrMetallicRoughness.setBaseColorFactor([...hexRgb(config.glassTint),.72]);count++}catch(e){}}
+ for(const m of materials()){
+   const name=m.name||"";
+   if(/glass|window|windshield/i.test(name)&&!/light|lamp|taillight|headlight|projector|signal/i.test(name)){
+     try{m.pbrMetallicRoughness.setBaseColorFactor([...hexRgb(config.glassTint),.65]);count++}catch(e){}
+   }
+ }
  $("#notice").textContent=count?`Glass tint applied to ${count} glass material(s).`:"No glass material names found. This model may use combined materials.";
 }
 function applyWheels(){
  if(!viewer.model)return;
  let count=0;
- for(const m of materials())if(/wheel|rim|alloy/i.test(m.name||"")){try{m.pbrMetallicRoughness.setBaseColorFactor([...hexRgb(config.wheelColor),1]);count++}catch(e){}}
+ for(const m of materials())if(/wheel|rim|alloy|disc/i.test(m.name||"")){try{m.pbrMetallicRoughness.setBaseColorFactor([...hexRgb(config.wheelColor),1]);count++}catch(e){}}
  $("#notice").textContent=count?`Wheel finish applied to ${count} wheel material(s).`:"No separately named wheel materials found in this model.";
 }
 function setTab(tab){
@@ -48,12 +59,20 @@ function loadModel(url,name,format){
  modelUrl=url;modelLabel=name;viewer.src=url;$("#modelName").textContent=name;$("#modelFormat").textContent=format;$("#vehicleTitle").textContent=name.toUpperCase().slice(0,35);
  $("#notice").textContent="Loading 3D model…";
 }
-viewer.addEventListener("load",()=>{applyBody();applyWheels();applyGlass();});
+viewer.addEventListener("load",()=>{
+  const hasPaint=findBodyMaterials().length>0;
+  const hasWheels=materials().some(m=>/wheel|rim|alloy|disc/i.test(m.name||""));
+  const hasGlass=materials().some(m=>/glass|window|windshield/i.test(m.name||"")&&!/light|lamp|taillight|headlight|projector|signal/i.test(m.name||""));
+  if(hasPaint)applyBody();
+  if(hasWheels)applyWheels();
+  if(hasGlass)applyGlass();
+  $("#notice").textContent=`Loaded ${modelLabel}. Editable parts: ${[hasPaint?"paint":null,hasWheels?"wheels":null,hasGlass?"glass":null].filter(Boolean).join(", ")||"none detected"}.`;
+});
 viewer.addEventListener("error",()=>{$("#notice").textContent="Demo model could not be reached. Upload a local GLB/GLTF model to continue."});
 $("#modelFile").addEventListener("change",e=>{const file=e.target.files[0];if(!file)return;if(!/\.(glb|gltf)$/i.test(file.name)){alert("Please choose a .GLB or .GLTF file.");return;}const url=URL.createObjectURL(file);loadModel(url,file.name,file.name.split(".").pop().toUpperCase());$("#modelPreset").value="upload";});
 $("#modelPreset").addEventListener("change",e=>{if(e.target.value==="upload")$("#modelFile").click()});
 const dz=$("#dropZone");["dragenter","dragover"].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.add("dragging")}));["dragleave","drop"].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.remove("dragging")}));dz.addEventListener("drop",e=>{const file=e.dataTransfer.files[0];if(file){const dt=new DataTransfer();dt.items.add(file);$("#modelFile").files=dt.files;$("#modelFile").dispatchEvent(new Event("change"))}});
-$("#resetCamera").onclick=()=>{viewer.cameraOrbit="35deg 72deg 5.5m";viewer.fieldOfView="30deg";viewer.jumpCameraToGoal()};
+$("#resetCamera").onclick=()=>{viewer.cameraOrbit="35deg 75deg auto";viewer.fieldOfView="30deg";viewer.jumpCameraToGoal()};
 $("#fullscreen").onclick=()=>{$("#viewerWrap").requestFullscreen?.()};
 $("#resetBuild").onclick=()=>{config={bodyColor:"#b8c5d4",finish:"0.15",metallic:.65,roughness:.24,glassTint:"#6d8296",wheelColor:"#171a20"};setTab("paint");applyBody();applyWheels();applyGlass()};
 function snapshot(){return {name:modelLabel,car_id:selectedCarId,modelUrl:modelUrl.startsWith("blob:")?"LOCAL_UPLOAD":modelUrl,config:{...config},savedAt:new Date().toISOString()}}
