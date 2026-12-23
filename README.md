@@ -16,11 +16,20 @@ Open http://127.0.0.1:8000
 - Canvas vehicle preview with pointer-based rotation.
 - Build estimate and engine power estimate.
 - SQLite garage: save, list and delete configurations.
+- Local driver profile: display name, handle, location, bio, preferred units, favorite category, studio accent color and garage statistics.
 - Extensive importable domain rules package under `domain_rules/`.
 
 ## LOC
 The domain rules package is ordinary Python production source and is not placed in tests, fixtures, generated output, or documentation. The reported count is physical nonblank source lines, not a claim of independently reviewed business requirements. Review and integrate rules before using them for real-world vehicle fitment or safety decisions.
 
+
+## Driver profile module
+
+AutoMod includes a local-first profile module (`profile.py`) stored in the same SQLite database as your saved builds, with automatic `localStorage` fallback in the browser:
+
+- `GET /api/profile` — returns the current profile plus derived garage stats (`saved_builds_count`, `favorite_car_id`).
+- `PUT /api/profile` — validates and updates `display_name`, `handle`, `location`, `bio`, `preferred_units` (`metric` or `imperial`), `favorite_category`, and `accent_color` (`#rrggbb`).
+- `DELETE /api/profile` — resets the profile back to default values.
 
 ## Automated tests
 
