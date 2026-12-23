@@ -119,11 +119,11 @@ export function createAutoModStudio(container, callbacks = {}) {
   controls.autoRotateSpeed = 0.75;
   controls.target.set(0, 0.6, 0);
 
-  // Post-processing with selective bloom so ONLY real lights/LEDs glow (not paint)
+  // Post-processing with selective bloom: paint stays crisp, HDR lights/LEDs glow realistically
   const composer = new EffectComposer(renderer);
   const renderPass = new RenderPass(scene, camera);
   composer.addPass(renderPass);
-  const bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), 0.20, 0.45, 1.18);
+  const bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), 0.36, 0.55, 1.02);
   composer.addPass(bloomPass);
   composer.addPass(new OutputPass());
 
@@ -296,7 +296,7 @@ export function createAutoModStudio(container, callbacks = {}) {
     const grilles = matchMats(/grill|grille|intake/i);
     const wheels = matchMats(/rim1|rim2|wheel|rim|alloy|m_wheel|endurance_discdark|metal_gray/i, /brake|tire|tyre|rubber|interior|dash/i);
     const tyres = matchMats(/tyre|tire|tireside|tiretread|rubber/i);
-    const calipers = matchMats(/brake(?!light)|caliper|ferrari_yellow/i);
+    const calipers = matchMats(/brakepad|caliper|ferrari_yellow/i);
     const discs = matchMats(/\bdisc\b/i);
     const glass = matchMats(/glass|window|windshield/i, /light|lamp|taillight|headlight|projector|signal|mirror/i);
     const seats = matchMats(/interior seats|leather|seat|upholstery|alcantara/i, /frame/i);
@@ -336,13 +336,15 @@ export function createAutoModStudio(container, callbacks = {}) {
 
     const addHinge = (key, node, label, openRot, openPos = null) => {
       if (!node || found[key]) return;
+      node.matrixAutoUpdate = true;
       const meshes = new Set();
       node.traverse(c => { if (c.isMesh) meshes.add(c); });
+      const restRot = new THREE.Euler().setFromQuaternion(node.quaternion, 'XYZ');
       found[key] = {
         key,
         node,
         label,
-        restRot: node.rotation.clone(),
+        restRot,
         restPos: node.position.clone(),
         openRot,
         openPos,
@@ -699,24 +701,56 @@ export function createAutoModStudio(container, callbacks = {}) {
     r.cabinStrip.material.emissive.copy(ambCol);
     r.cabinStrip.material.emissiveIntensity = lightState.ambientInterior ? lightState.ambientIntensity * 2.0 : 0.04;
 
-    // Drive native GLB optical lens materials directly
+    // Drive native GLB optical lens materials with strong HDR emissive glow + bright lens tint
     const groups = getMaterialGroups();
     for (const m of groups.headlights) {
       if (m.emissive) {
-        m.emissive.copy(hlCol);
-        m.emissiveIntensity = hlOn ? (hi ? 2.8 : 1.7) : (lightState.drl ? 0.65 : 0.0);
+        if (hlOn) {
+          m.emissive.copy(hlCol);
+          m.emissiveIntensity = hi ? 9.5 : 5.5;
+          if (m.color) m.color.copy(hlCol);
+        } else if (lightState.drl) {
+          m.emissive.set('#e8f4ff');
+          m.emissiveIntensity = 2.6;
+          if (m.color) m.color.set('#d8e8f8');
+        } else {
+          m.emissive.set('#000000');
+          m.emissiveIntensity = 0.0;
+          if (m.color && m.userData.origColor) m.color.copy(m.userData.origColor);
+        }
+        m.needsUpdate = true;
       }
     }
     for (const m of groups.taillights) {
       if (m.emissive) {
-        m.emissive.copy(tlCol);
-        m.emissiveIntensity = lightState.brakeLights ? 2.8 : (lightState.tailLights ? 1.2 : 0.0);
+        if (lightState.brakeLights) {
+          m.emissive.copy(tlCol);
+          m.emissiveIntensity = 8.5;
+          if (m.color) m.color.copy(tlCol);
+        } else if (lightState.tailLights) {
+          m.emissive.copy(tlCol);
+          m.emissiveIntensity = 4.2;
+          if (m.color) m.color.copy(tlCol);
+        } else {
+          m.emissive.set('#000000');
+          m.emissiveIntensity = 0.0;
+          if (m.color && m.userData.origColor) m.color.copy(m.userData.origColor);
+        }
+        m.needsUpdate = true;
       }
     }
     for (const m of groups.indicators) {
       if (m.emissive) {
-        m.emissive.set('#ff9500');
-        m.emissiveIntensity = (leftOn || rightOn) ? 3.2 : 0.0;
+        if (leftOn || rightOn) {
+          m.emissive.set('#ff9500');
+          m.emissiveIntensity = 7.5;
+          if (m.color) m.color.set('#ffaa22');
+        } else {
+          m.emissive.set('#000000');
+          m.emissiveIntensity = 0.0;
+          if (m.color && m.userData.origColor) m.color.copy(m.userData.origColor);
+        }
+        m.needsUpdate = true;
       }
     }
   }
@@ -1280,6 +1314,7 @@ export function createAutoModStudio(container, callbacks = {}) {
             item.restPos.z + item.openPos.z * item.current
           );
         }
+        item.node.updateMatrix();
       }
     }
 

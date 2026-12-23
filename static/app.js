@@ -783,7 +783,8 @@ $('#modelFile')?.addEventListener('change', e => {
   }
   const url = URL.createObjectURL(file);
   loadModel(url, file.name, file.name.split('.').pop().toUpperCase());
-  $('#modelPreset').value = 'upload';
+  const preset = $('#modelPreset');
+  if (preset) preset.value = 'upload';
 });
 $('#modelPreset')?.addEventListener('change', e => {
   if (e.target.value === 'upload') $('#modelFile').click();
@@ -858,13 +859,15 @@ $('#exportConfig')?.addEventListener('click', () => {
 });
 
 async function garage() {
+  const host = $('#saved');
+  if (!host) return;
   let rows = [];
   try {
     rows = await (await fetch('/api/builds')).json();
   } catch (e) {}
   const local = JSON.parse(localStorage.getItem('automod-builds') || '[]');
   const all = [...local, ...rows];
-  $('#saved').innerHTML = all.length
+  host.innerHTML = all.length
     ? all
         .map(
           x =>
@@ -874,7 +877,7 @@ async function garage() {
         )
         .join('')
     : 'No saved builds yet.';
-  $('#saved')
+  host
     .querySelectorAll('[data-del-build]')
     .forEach(btn =>
       btn.addEventListener('click', async () => {
@@ -925,7 +928,8 @@ function selectCar(id) {
   if (!car) return;
   selectedCarId = car.id;
   loadModel(car.model_file, `${car.brand} ${car.model} ${car.year}`, 'GLB · LOCAL');
-  $('#modelPreset').value = 'catalogue';
+  const preset = $('#modelPreset');
+  if (preset) preset.value = 'catalogue';
   renderCars(filteredCars());
 }
 function filteredCars() {
@@ -1178,11 +1182,62 @@ function initTheme() {
   });
 }
 
-// Boot studio
-initTheme();
-initCatalogue();
-setMode('exterior');
-loadProfile();
-garage();
-renderInstalledSummary();
-loadModel(DEFAULT_MODEL_URL, DEFAULT_MODEL_LABEL, 'GLB · LOCAL');
+// Boot studio — resolve ?car=<id> or ?build=<id> from URL query string
+async function bootStudio() {
+  initTheme();
+  setMode('exterior');
+
+  const params = new URLSearchParams(window.location.search);
+  const reqCarId = params.get('car');
+  const reqBuildId = params.get('build');
+
+  // Load full car list from /api/cars (includes flagship concept + backward-compat IDs + 740 cars.json entries)
+  let carsList = [];
+  try {
+    const res = await fetch('/api/cars');
+    if (res.ok) {
+      const data = await res.json();
+      carsList = Array.isArray(data.cars) ? data.cars : [];
+    }
+  } catch (e) {}
+  if (!carsList.length) {
+    try { carsList = await (await fetch('/cars.json')).json(); } catch (e) {}
+  }
+
+  let targetUrl = DEFAULT_MODEL_URL;
+  let targetName = DEFAULT_MODEL_LABEL;
+
+  if (reqBuildId) {
+    try {
+      const builds = await (await fetch('/api/builds')).json();
+      const saved = builds.find(b => b.id === reqBuildId);
+      if (saved) {
+        const parsed = typeof saved.config === 'string' ? JSON.parse(saved.config) : saved.config;
+        if (parsed?.config) config = { ...defaultConfig, ...parsed.config };
+        if (parsed?.lights) lightState = { ...defaultLights, ...parsed.lights };
+        if (Array.isArray(parsed?.leds)) installedLeds = parsed.leds;
+        const match = carsList.find(c => c.id === saved.car_id);
+        if (match?.model_file) {
+          selectedCarId = match.id;
+          targetUrl = match.model_file;
+          targetName = `${saved.name} (${match.display || match.model})`;
+        } else if (parsed?.modelUrl && parsed.modelUrl !== 'LOCAL_UPLOAD') {
+          targetUrl = parsed.modelUrl;
+          targetName = saved.name || 'Saved build';
+        }
+        renderInstalledSummary();
+      }
+    } catch (e) {}
+  } else if (reqCarId) {
+    const match = carsList.find(c => c.id === reqCarId);
+    if (match?.model_file) {
+      selectedCarId = match.id;
+      targetUrl = match.model_file;
+      targetName = match.display || `${match.brand} ${match.model} ${match.year}`;
+    }
+  }
+
+  loadModel(targetUrl, targetName, 'GLB · LOCAL');
+  renderInstalledSummary();
+}
+bootStudio();

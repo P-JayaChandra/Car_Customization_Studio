@@ -43,9 +43,13 @@ python -m unittest discover -s tests -v
 The tests use a temporary SQLite database and an ephemeral local HTTP port; they do not modify your normal AutoMod database.
 
 
-## 3D Vehicle Studio (100% Offline Three.js)
+## 3D Vehicle Studio (Two-Page, 100% Offline Three.js)
 
-The front end runs on a **locally vendored Three.js r170 engine** (`static/vendor/three/`) with `EffectComposer` + `UnrealBloomPass`, `OrbitControls`, `RoomEnvironment` PBR reflections, and local **DRACO** and **KTX2/Basis** decoders — zero external CDN calls are required.
+AutoMod uses a dedicated two-page showroom flow:
+- **`/` (`static/index.html` + `static/home.js`)**: Vehicle Showroom & Catalogue — browse featured real 3D models, search/filter 740 local entries, manage Driver Profile, and view/delete/reopen saved Garage builds.
+- **`/studio.html?car=<id>` (`static/studio.html` + `static/app.js` + `static/studio.js`)**: Full-screen 3D Customization Studio powered by locally vendored **Three.js r170** with `EffectComposer` + `UnrealBloomPass`, `OrbitControls`, `RoomEnvironment` PBR reflections, and local **DRACO** and **KTX2/Basis** decoders.
+
+Zero external CDN calls are required.
 
 - **Flagship openable model (`concept.glb`)**: Khronos Car Concept (CC BY 4.0) with hinge-animated driver/passenger doors, hood revealing the engine bay, rear hatch/trunk, removable/sliding roof panel, full interior (steering wheel, dashboard, seats, pedals, door cards), and separated optical lights/brakes.
 - **Realistic Lighting System (`LIGHTS`)**: LED headlight housings, DRL blades, volumetric translucent beam cones + real `SpotLight` ground projection, fog lights, tail/brake light bars, reverse lights, blinking amber turn indicators/hazards, and interior ambient strip lighting.

@@ -17,12 +17,19 @@ def glb_materials(path: Path) -> list[str]:
 
 
 class ExteriorInteriorModTests(unittest.TestCase):
-    def test_index_is_offline_with_local_threejs_importmap(self):
-        html = (STATIC / "index.html").read_text(encoding="utf-8")
-        self.assertNotIn("ajax.googleapis.com", html)
-        self.assertIn('type="importmap"', html)
-        self.assertIn("/vendor/three/build/three.module.min.js", html)
-        self.assertIn('src="/app.js"', html)
+    def test_index_is_showroom_and_studio_is_offline_threejs(self):
+        home_html = (STATIC / "index.html").read_text(encoding="utf-8")
+        self.assertIn('id="featuredGrid"', home_html)
+        self.assertIn('id="catalogueGrid"', home_html)
+        self.assertIn('src="/home.js"', home_html)
+        self.assertIn("/studio.html?car=", home_html)
+
+        studio_html = (STATIC / "studio.html").read_text(encoding="utf-8")
+        self.assertNotIn("ajax.googleapis.com", studio_html)
+        self.assertIn('type="importmap"', studio_html)
+        self.assertIn("/vendor/three/build/three.module.min.js", studio_html)
+        self.assertIn('src="/app.js"', studio_html)
+        self.assertIn('href="/"', studio_html)
 
     def test_hidden_overlays_cannot_block_viewport(self):
         css = (STATIC / "style.css").read_text(encoding="utf-8")
@@ -45,10 +52,17 @@ class ExteriorInteriorModTests(unittest.TestCase):
         self.assertIn("function findOpticalBounds", studio_js)
         self.assertIn("const showSynthetic = !hasNativeLights;", studio_js)
         self.assertIn("scene.environmentIntensity = 0.38;", studio_js)
-        self.assertIn("UnrealBloomPass(new THREE.Vector2(width, height), 0.20, 0.45, 1.18)", studio_js)
+        self.assertIn("UnrealBloomPass(new THREE.Vector2(width, height), 0.36, 0.55, 1.02)", studio_js)
+
+    def test_hinges_use_quaternion_rest_rotation_and_hdr_lights(self):
+        studio_js = (STATIC / "studio.js").read_text(encoding="utf-8")
+        self.assertIn("node.matrixAutoUpdate = true;", studio_js)
+        self.assertIn("new THREE.Euler().setFromQuaternion(node.quaternion, 'XYZ')", studio_js)
+        self.assertIn("item.node.updateMatrix();", studio_js)
+        self.assertIn("matchMats(/brakepad|caliper|ferrari_yellow/i)", studio_js)
 
     def test_ui_exposes_all_studio_modes_and_controls(self):
-        html = (STATIC / "index.html").read_text(encoding="utf-8")
+        html = (STATIC / "studio.html").read_text(encoding="utf-8")
         for token in (
             'id="modeSwitch"',
             'data-mode="exterior"',
