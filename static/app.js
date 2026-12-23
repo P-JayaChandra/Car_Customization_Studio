@@ -94,7 +94,13 @@ function filteredCars(){const q=($("#carSearch")?.value||"").trim().toLowerCase(
 $("#carSearch")?.addEventListener("input",()=>renderCars(filteredCars()));
 const defaultProfile={display_name:"Driver",handle:"@driver",location:"",bio:"",preferred_units:"metric",favorite_category:"",accent_color:"#d8f36a",stats:{saved_builds_count:0,favorite_car_id:null}};
 function initials(name){const parts=String(name||"DR").trim().split(/\s+/).filter(Boolean);return parts.slice(0,2).map(p=>p[0]).join("").toUpperCase()||"DR";}
-function applyAccent(color){if(/^#[0-9a-fA-F]{6}$/.test(color||"")){document.documentElement.style.setProperty("--acid",color);const hex=$("#profileAccentHex");if(hex)hex.textContent=color.toUpperCase();}}
+function contrastInk(hex){
+ if(!/^#[0-9a-fA-F]{6}$/.test(hex||""))return "#11170b";
+ const [r,g,b]=hexRgb(hex).map(v=>v<=0.03928?v/12.92:Math.pow((v+0.055)/1.055,2.4));
+ const luminance=0.2126*r+0.7152*g+0.0722*b;
+ return luminance>0.45?"#11170b":"#f8fafc";
+}
+function applyAccent(color){if(/^#[0-9a-fA-F]{6}$/.test(color||"")){document.documentElement.style.setProperty("--acid",color);document.documentElement.style.setProperty("--accent-ink",contrastInk(color));const hex=$("#profileAccentHex");if(hex)hex.textContent=color.toUpperCase();const tHex=$("#themeAccentHex");if(tHex)tHex.textContent=color.toUpperCase();const tInput=$("#themeAccent");if(tInput&&tInput.value.toLowerCase()!==color.toLowerCase())tInput.value=color;}}
 function renderProfile(p){
  const data={...defaultProfile,...p,stats:{...defaultProfile.stats,...(p?.stats||{})}};
  if(!$("#profileCardName"))return;
@@ -114,13 +120,13 @@ function renderProfile(p){
  $("#profileUnits").value=data.preferred_units;
  $("#profileCategory").value=data.favorite_category;
  $("#profileAccent").value=data.accent_color;
- applyAccent(data.accent_color);
+ if(!localStorage.getItem("automod-theme"))applyAccent(data.accent_color);
 }
 async function loadProfile(){
  try{const r=await fetch("/api/profile");if(!r.ok)throw new Error("Profile load failed");const p=await r.json();localStorage.setItem("automod-profile",JSON.stringify(p));renderProfile(p);}
  catch(e){const cached=JSON.parse(localStorage.getItem("automod-profile")||"null");renderProfile(cached||defaultProfile);}
 }
-$("#profileAccent")?.addEventListener("input",e=>applyAccent(e.target.value));
+$("#profileAccent")?.addEventListener("input",e=>applyTheme({...theme,accent:e.target.value}));
 $("#profileForm")?.addEventListener("submit",async e=>{
  e.preventDefault();
  const payload={display_name:$("#profileDisplayName").value.trim(),handle:$("#profileHandle").value.trim(),location:$("#profileLocation").value.trim(),bio:$("#profileBio").value.trim(),preferred_units:$("#profileUnits").value,favorite_category:$("#profileCategory").value,accent_color:$("#profileAccent").value};
@@ -142,5 +148,100 @@ $("#resetProfileBtn")?.addEventListener("click",async()=>{
  try{const r=await fetch("/api/profile",{method:"DELETE"});if(!r.ok)throw new Error("Reset failed");const p=await r.json();localStorage.setItem("automod-profile",JSON.stringify(p));renderProfile(p);if(note)note.textContent="Profile reset to defaults.";}
  catch(err){localStorage.removeItem("automod-profile");renderProfile(defaultProfile);if(note)note.textContent="Profile reset locally.";}
 });
+const THEME_FONTS={
+ sans:"Inter, system-ui, Arial, sans-serif",
+ display:"'Trebuchet MS', 'Segoe UI', system-ui, sans-serif",
+ mono:"'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+};
+const THEME_DENSITY={compact:"12px",default:"18px",spacious:"26px"};
+const THEME_PRESETS={
+ lime:{bg:"#080b0f",panel:"#111820",surface:"#0b1117",line:"#26313c",accent:"#d8f36a",text:"#f1f4f6",muted:"#8996a3",stage:"#34424b",radius:0,font:"sans",density:"default",exposure:1.15,shadow:1.2,autoRotate:true,reducedMotion:false},
+ cyan:{bg:"#060b14",panel:"#0e1624",surface:"#08101c",line:"#1f3148",accent:"#38d9ff",text:"#e8f1fb",muted:"#8198b3",stage:"#1b3a52",radius:6,font:"display",density:"default",exposure:1.2,shadow:1.1,autoRotate:true,reducedMotion:false},
+ crimson:{bg:"#0d0a0b",panel:"#191315",surface:"#120d0f",line:"#35262a",accent:"#ff4d5a",text:"#f5ecee",muted:"#a58e93",stage:"#45262b",radius:2,font:"display",density:"compact",exposure:1.25,shadow:1.35,autoRotate:true,reducedMotion:false},
+ gold:{bg:"#0b0a08",panel:"#171410",surface:"#100e0b",line:"#362e23",accent:"#f5c542",text:"#f4f0e8",muted:"#9f9583",stage:"#473d2c",radius:4,font:"sans",density:"spacious",exposure:1.1,shadow:1.25,autoRotate:true,reducedMotion:false},
+ light:{bg:"#eef2f6",panel:"#ffffff",surface:"#f5f7fa",line:"#d0d8e2",accent:"#2563eb",text:"#111827",muted:"#5b6676",stage:"#cbd5e1",radius:10,font:"sans",density:"default",exposure:1.05,shadow:0.9,autoRotate:true,reducedMotion:false}
+};
+let activeThemePreset="lime";
+let theme={...THEME_PRESETS.lime};
+function applyTheme(t,persist=true){
+ theme={...THEME_PRESETS.lime,...t};
+ const root=document.documentElement.style;
+ root.setProperty("--bg",theme.bg);
+ root.setProperty("--panel",theme.panel);
+ root.setProperty("--surface",theme.surface);
+ root.setProperty("--line",theme.line);
+ root.setProperty("--white",theme.text);
+ root.setProperty("--muted",theme.muted);
+ root.setProperty("--stage-glow",theme.stage);
+ root.setProperty("--radius",`${Number(theme.radius)||0}px`);
+ root.setProperty("--font",THEME_FONTS[theme.font]||THEME_FONTS.sans);
+ root.setProperty("--panel-pad",THEME_DENSITY[theme.density]||THEME_DENSITY.default);
+ applyAccent(theme.accent);
+ document.documentElement.classList.toggle("reduced-motion",Boolean(theme.reducedMotion));
+ if(viewer){
+  viewer.exposure=Number(theme.exposure);
+  viewer.shadowIntensity=Number(theme.shadow);
+  if(theme.autoRotate&&!theme.reducedMotion)viewer.setAttribute("auto-rotate","");
+  else viewer.removeAttribute("auto-rotate");
+ }
+ const pairs=[["themeBg",theme.bg],["themePanel",theme.panel],["themeSurface",theme.surface],["themeLine",theme.line],["themeAccent",theme.accent],["themeText",theme.text],["themeMuted",theme.muted],["themeStage",theme.stage]];
+ for(const [id,val] of pairs){const el=$("#"+id);if(el)el.value=val;const hx=$("#"+id+"Hex");if(hx)hx.textContent=String(val).toUpperCase();}
+ if($("#themeRadius"))$("#themeRadius").value=String(theme.radius);
+ if($("#themeRadiusVal"))$("#themeRadiusVal").textContent=`${theme.radius}px`;
+ if($("#themeFont"))$("#themeFont").value=theme.font;
+ if($("#themeDensity"))$("#themeDensity").value=theme.density;
+ if($("#themeExposure"))$("#themeExposure").value=String(theme.exposure);
+ if($("#themeExposureVal"))$("#themeExposureVal").textContent=Number(theme.exposure).toFixed(2);
+ if($("#themeShadow"))$("#themeShadow").value=String(theme.shadow);
+ if($("#themeShadowVal"))$("#themeShadowVal").textContent=Number(theme.shadow).toFixed(2);
+ if($("#themeAutoRotate"))$("#themeAutoRotate").checked=Boolean(theme.autoRotate);
+ if($("#themeReducedMotion"))$("#themeReducedMotion").checked=Boolean(theme.reducedMotion);
+ document.querySelectorAll("#themePresets [data-preset]").forEach(b=>b.classList.toggle("active",b.dataset.preset===activeThemePreset));
+ if(persist)localStorage.setItem("automod-theme",JSON.stringify({preset:activeThemePreset,theme}));
+}
+function toggleThemeDrawer(open){
+ const drawer=$("#themeDrawer"),backdrop=$("#themeBackdrop"),btn=$("#openTheme");
+ if(!drawer||!backdrop)return;
+ drawer.classList.toggle("open",open);
+ backdrop.classList.toggle("open",open);
+ drawer.setAttribute("aria-hidden",String(!open));
+ if(btn)btn.setAttribute("aria-expanded",String(open));
+}
+function initTheme(){
+ try{
+  const saved=JSON.parse(localStorage.getItem("automod-theme")||"null");
+  if(saved?.theme){activeThemePreset=saved.preset||"custom";applyTheme(saved.theme,false);}
+  else applyTheme(THEME_PRESETS.lime,false);
+ }catch(e){applyTheme(THEME_PRESETS.lime,false);}
+ $("#openTheme")?.addEventListener("click",()=>toggleThemeDrawer(true));
+ $("#closeTheme")?.addEventListener("click",()=>toggleThemeDrawer(false));
+ $("#themeBackdrop")?.addEventListener("click",()=>toggleThemeDrawer(false));
+ document.addEventListener("keydown",e=>{if(e.key==="Escape")toggleThemeDrawer(false);});
+ document.querySelectorAll("#themePresets [data-preset]").forEach(btn=>btn.addEventListener("click",()=>{
+  const key=btn.dataset.preset;if(!THEME_PRESETS[key])return;
+  activeThemePreset=key;applyTheme(THEME_PRESETS[key]);
+  const note=$("#themeNotice");if(note)note.textContent=`Applied "${btn.textContent.trim()}" preset.`;
+ }));
+ const colorMap={themeBg:"bg",themePanel:"panel",themeSurface:"surface",themeLine:"line",themeAccent:"accent",themeText:"text",themeMuted:"muted",themeStage:"stage"};
+ for(const [id,key] of Object.entries(colorMap)){
+  $("#"+id)?.addEventListener("input",e=>{activeThemePreset="custom";applyTheme({...theme,[key]:e.target.value});});
+ }
+ $("#themeRadius")?.addEventListener("input",e=>{activeThemePreset="custom";applyTheme({...theme,radius:Number(e.target.value)});});
+ $("#themeFont")?.addEventListener("change",e=>{activeThemePreset="custom";applyTheme({...theme,font:e.target.value});});
+ $("#themeDensity")?.addEventListener("change",e=>{activeThemePreset="custom";applyTheme({...theme,density:e.target.value});});
+ $("#themeExposure")?.addEventListener("input",e=>{applyTheme({...theme,exposure:Number(e.target.value)});});
+ $("#themeShadow")?.addEventListener("input",e=>{applyTheme({...theme,shadow:Number(e.target.value)});});
+ $("#themeAutoRotate")?.addEventListener("change",e=>{applyTheme({...theme,autoRotate:e.target.checked});});
+ $("#themeReducedMotion")?.addEventListener("change",e=>{applyTheme({...theme,reducedMotion:e.target.checked});});
+ $("#exportThemeBtn")?.addEventListener("click",()=>{
+  const blob=new Blob([JSON.stringify({preset:activeThemePreset,theme},null,2)],{type:"application/json"});
+  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="automod-theme.json";a.click();URL.revokeObjectURL(a.href);
+ });
+ $("#resetThemeBtn")?.addEventListener("click",()=>{
+  activeThemePreset="lime";localStorage.removeItem("automod-theme");applyTheme(THEME_PRESETS.lime,false);
+  const note=$("#themeNotice");if(note)note.textContent="Theme reset to AutoMod Lime defaults.";
+ });
+}
+initTheme();
 initCatalogue();
 setTab("paint");loadProfile();garage();
