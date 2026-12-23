@@ -12,7 +12,7 @@ Open http://127.0.0.1:8000
 
 ## Features
 - Eight vehicle categories: sports, supercar, sedan, SUV, hatchback, pickup, electric and classic.
-- Local customization options for paint, wheels, tyres, bumpers, lights, spoilers, mirrors, brakes, seats, engine, exhaust, suspension and interior.
+- Local customization options split into **Exterior** (Paint, Trim/Chrome/Aero, Wheels/Tyres, Glass Tint & Opacity, Headlights/Taillights) and **Interior** (Seats/Leather, Cabin/Dashboard, Carpet/Floor Mats, Carbon Fiber trim) with a Cockpit View camera preset and live per-model material compatibility reporting.
 - Canvas vehicle preview with pointer-based rotation.
 - Build estimate and engine power estimate.
 - SQLite garage: save, list and delete configurations.
