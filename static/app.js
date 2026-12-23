@@ -60,7 +60,7 @@ function snapshot(){return {name:modelLabel,car_id:selectedCarId,modelUrl:modelU
 $("#saveBuild").onclick=async()=>{const name=prompt("Name this configuration",modelLabel+" Custom");if(name===null)return;const data=snapshot();data.name=name;try{const r=await fetch("/api/builds",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name,car_id:selectedCarId,config:data})});if(!r.ok)throw new Error("Save failed");await garage();$("#notice").textContent="Configuration saved to your local garage."}catch(e){localSave(data);$("#notice").textContent="Saved in this browser. Backend save was unavailable."}};
 function localSave(item){const all=JSON.parse(localStorage.getItem("automod-builds")||"[]");all.unshift(item);localStorage.setItem("automod-builds",JSON.stringify(all))}
 $("#exportConfig").onclick=()=>{const blob=new Blob([JSON.stringify(snapshot(),null,2)],{type:"application/json"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="automod-build.json";a.click();URL.revokeObjectURL(a.href)};
-async function garage(){let rows=[];try{rows=await(await fetch("/api/builds")).json()}catch(e){}const local=JSON.parse(localStorage.getItem("automod-builds")||"[]");const all=[...local,...rows];$("#saved").innerHTML=all.length?all.map(x=>`<div class="saved-card"><b>${escapeHtml(x.name||"Custom build")}</b><span>${escapeHtml(x.car_id||x.modelUrl||"Local model")}</span></div>`).join(""):"No saved builds yet."}
+async function garage(){let rows=[];try{rows=await(await fetch("/api/builds")).json()}catch(e){}const local=JSON.parse(localStorage.getItem("automod-builds")||"[]");const all=[...local,...rows];$("#saved").innerHTML=all.length?all.map(x=>`<div class="saved-card"><b>${escapeHtml(x.name||"Custom build")}</b><span>${escapeHtml(x.car_id||x.modelUrl||"Local model")}</span></div>`).join(""):"No saved builds yet.";const countEl=$("#profileBuildCount");if(countEl)countEl.textContent=String(all.length);}
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 async function initCatalogue(){
  try{catalogue=await (await fetch("/cars.json")).json();}catch(e){catalogue=[];}
@@ -73,5 +73,55 @@ function renderCars(rows){const host=$("#carResults");if(!host)return;host.inner
 function selectCar(id){const car=catalogue.find(x=>x.id===id);if(!car)return;selectedCarId=car.id;loadModel(car.model_file,`${car.brand} ${car.model} ${car.year} · generic preview`,"GLB · LOCAL");$("#modelPreset").value="catalogue";const note=$("#notice");if(note)note.textContent=`${car.display} selected. The bundled preview is a generic ${car.category.toLowerCase()} template, not an exact manufacturer replica. Import a licensed model-specific GLB for accurate geometry.`;renderCars(filteredCars());}
 function filteredCars(){const q=($("#carSearch")?.value||"").trim().toLowerCase();if(!q)return catalogue.slice(0,45);return catalogue.filter(c=>`${c.brand} ${c.model} ${c.year} ${c.category}`.toLowerCase().includes(q)).slice(0,80)}
 $("#carSearch")?.addEventListener("input",()=>renderCars(filteredCars()));
+const defaultProfile={display_name:"Driver",handle:"@driver",location:"",bio:"",preferred_units:"metric",favorite_category:"",accent_color:"#d8f36a",stats:{saved_builds_count:0,favorite_car_id:null}};
+function initials(name){const parts=String(name||"DR").trim().split(/\s+/).filter(Boolean);return parts.slice(0,2).map(p=>p[0]).join("").toUpperCase()||"DR";}
+function applyAccent(color){if(/^#[0-9a-fA-F]{6}$/.test(color||"")){document.documentElement.style.setProperty("--acid",color);const hex=$("#profileAccentHex");if(hex)hex.textContent=color.toUpperCase();}}
+function renderProfile(p){
+ const data={...defaultProfile,...p,stats:{...defaultProfile.stats,...(p?.stats||{})}};
+ if(!$("#profileCardName"))return;
+ $("#profileAvatar").textContent=initials(data.display_name);
+ $("#profileCardName").textContent=data.display_name;
+ $("#profileCardHandle").textContent=data.handle;
+ $("#profileCardBio").textContent=data.bio||"Add a short bio to personalize your local studio.";
+ $("#profileCardLocation").textContent=data.location||"Location not set";
+ $("#profileCardUnits").textContent=data.preferred_units==="imperial"?"Imperial":"Metric";
+ $("#profileCardCategory").textContent=data.favorite_category||"Any category";
+ $("#profileBuildCount").textContent=String(data.stats.saved_builds_count??0);
+ $("#profileFavCar").textContent=data.stats.favorite_car_id?String(data.stats.favorite_car_id).slice(0,12).toUpperCase():"—";
+ $("#profileDisplayName").value=data.display_name;
+ $("#profileHandle").value=data.handle;
+ $("#profileLocation").value=data.location;
+ $("#profileBio").value=data.bio;
+ $("#profileUnits").value=data.preferred_units;
+ $("#profileCategory").value=data.favorite_category;
+ $("#profileAccent").value=data.accent_color;
+ applyAccent(data.accent_color);
+}
+async function loadProfile(){
+ try{const r=await fetch("/api/profile");if(!r.ok)throw new Error("Profile load failed");const p=await r.json();localStorage.setItem("automod-profile",JSON.stringify(p));renderProfile(p);}
+ catch(e){const cached=JSON.parse(localStorage.getItem("automod-profile")||"null");renderProfile(cached||defaultProfile);}
+}
+$("#profileAccent")?.addEventListener("input",e=>applyAccent(e.target.value));
+$("#profileForm")?.addEventListener("submit",async e=>{
+ e.preventDefault();
+ const payload={display_name:$("#profileDisplayName").value.trim(),handle:$("#profileHandle").value.trim(),location:$("#profileLocation").value.trim(),bio:$("#profileBio").value.trim(),preferred_units:$("#profileUnits").value,favorite_category:$("#profileCategory").value,accent_color:$("#profileAccent").value};
+ const note=$("#profileNotice");
+ try{
+  const r=await fetch("/api/profile",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+  const body=await r.json();
+  if(!r.ok){if(note)note.textContent=body.error||"Could not save profile.";return;}
+  localStorage.setItem("automod-profile",JSON.stringify(body));renderProfile(body);
+  if(note)note.textContent="Profile saved to your local studio database.";
+ }catch(err){
+  const merged={...defaultProfile,...payload};
+  localStorage.setItem("automod-profile",JSON.stringify(merged));renderProfile(merged);
+  if(note)note.textContent="Saved in this browser. Backend profile save was unavailable.";
+ }
+});
+$("#resetProfileBtn")?.addEventListener("click",async()=>{
+ const note=$("#profileNotice");
+ try{const r=await fetch("/api/profile",{method:"DELETE"});if(!r.ok)throw new Error("Reset failed");const p=await r.json();localStorage.setItem("automod-profile",JSON.stringify(p));renderProfile(p);if(note)note.textContent="Profile reset to defaults.";}
+ catch(err){localStorage.removeItem("automod-profile");renderProfile(defaultProfile);if(note)note.textContent="Profile reset locally.";}
+});
 initCatalogue();
-setTab("paint");garage();
+setTab("paint");loadProfile();garage();
