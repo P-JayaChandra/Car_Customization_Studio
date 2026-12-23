@@ -25,6 +25,7 @@ class ExteriorInteriorModTests(unittest.TestCase):
             'data-mode="interior"',
             'data-mode="leds"',
             'id="zoneStatus"',
+            'id="rotateToggle"',
             'id="interiorCam"',
             'id="xrayToggle"',
             'id="placementBanner"',
