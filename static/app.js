@@ -126,45 +126,57 @@ function showLoader(pct, text) {
 }
 
 // Initialize local Three.js Studio Engine
-const studio = createAutoModStudio($('#threeCanvasHost'), {
-  onProgress: showLoader,
-  onError(msg) {
-    showLoader(100, '');
-    const err = $('#viewerError');
-    if (err) {
-      err.hidden = false;
-      err.textContent = `Could not load 3D model: ${msg}`;
-    }
-    setNotice(`Model error: ${msg}`);
-  },
-  onLoaded(caps) {
-    modelCaps = caps;
-    updateCapsDisplay();
-    studio.applyConfig(config);
-    studio.setLightState(lightState);
-    studio.rebuildCustomLeds(installedLeds);
-    updateZoneStatus();
-    renderInstalledSummary();
-    if (currentMode === 'open') setTab(currentTab);
-    setNotice(
-      `Loaded ${modelLabel}. Openable parts: ${caps.openables.length ? caps.openables.map(o => o.label).join(', ') : 'none in this file'}.`
-    );
-  },
-  onLedPlaced(pos, norm) {
-    const led = addLed(pos, norm);
-    setNotice(`Attached "${led.label}" to 3D surface. Click another spot or press ESC to finish.`);
-  },
-  onComponentClick(key, isOpen, label) {
-    const item = modelCaps.openables.find(o => o.key === key);
-    if (item) item.isOpen = isOpen;
-    setNotice(`${label} ${isOpen ? 'OPENED' : 'CLOSED'}.`);
-    if (currentMode === 'open') setTab('parts');
-    if (key === 'hood' && isOpen && modelCaps.hasEngine) {
-      studio.setCameraView('engine');
-      highlightCamChip('engine');
-    }
-  },
-});
+let studio;
+try {
+  studio = createAutoModStudio($('#threeCanvasHost'), {
+    onProgress: showLoader,
+    onError(msg) {
+      showLoader(100, '');
+      const err = $('#viewerError');
+      if (err) {
+        err.hidden = false;
+        err.textContent = `Could not load 3D model: ${msg}`;
+      }
+      setNotice(`Model error: ${msg}`);
+    },
+    onLoaded(caps) {
+      modelCaps = caps;
+      updateCapsDisplay();
+      studio.applyConfig(config);
+      studio.setLightState(lightState);
+      studio.rebuildCustomLeds(installedLeds);
+      updateZoneStatus();
+      renderInstalledSummary();
+      if (currentMode === 'open') setTab(currentTab);
+      setNotice(
+        `Loaded ${modelLabel}. Openable parts: ${caps.openables.length ? caps.openables.map(o => o.label).join(', ') : 'none in this file'}.`
+      );
+    },
+    onLedPlaced(pos, norm) {
+      const led = addLed(pos, norm);
+      setNotice(`Attached "${led.label}" to 3D surface. Click another spot or press ESC to finish.`);
+    },
+    onComponentClick(key, isOpen, label) {
+      const item = modelCaps.openables.find(o => o.key === key);
+      if (item) item.isOpen = isOpen;
+      setNotice(`${label} ${isOpen ? 'OPENED' : 'CLOSED'}.`);
+      if (currentMode === 'open') setTab('parts');
+      if (key === 'hood' && isOpen && modelCaps.hasEngine) {
+        studio.setCameraView('engine');
+        highlightCamChip('engine');
+      }
+    },
+  });
+} catch (initErr) {
+  showLoader(100, '');
+  const err = $('#viewerError');
+  if (err) {
+    err.hidden = false;
+    err.textContent = `Could not start 3D WebGL studio: ${initErr?.message || initErr}`;
+  }
+  setNotice(`WebGL init error: ${initErr?.message || initErr}`);
+  throw initErr;
+}
 
 function captureState() {
   return JSON.stringify({ config, lightState, installedLeds });

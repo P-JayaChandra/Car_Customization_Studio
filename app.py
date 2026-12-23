@@ -65,18 +65,21 @@ class Handler(SimpleHTTPRequestHandler):
             finally: con.close()
         return super().do_GET()
     def do_POST(self):
+        length=int(self.headers.get("Content-Length",0))
+        body=self.rfile.read(length) if length>0 else b""
         if urlparse(self.path).path!="/api/builds": return self.sendj({"error":"Not found"},404)
         try:
-            x=json.loads(self.rfile.read(int(self.headers.get("Content-Length",0))))
+            x=json.loads(body)
             if x.get("car_id") not in [c["id"] for c in CARS]: return self.sendj({"error":"Unknown car"},400)
             bid=uuid.uuid4().hex[:8]; con=db(); con.execute("INSERT INTO builds(id,name,car_id,config) VALUES(?,?,?,?)",(bid,str(x.get("name","My build"))[:80],x["car_id"],json.dumps(x.get("config",{})))); con.commit(); con.close()
             return self.sendj({"id":bid},201)
         except Exception as e: return self.sendj({"error":str(e)},400)
     def do_PUT(self):
+        length=int(self.headers.get("Content-Length",0))
+        body=self.rfile.read(length) if length>0 else b""
         if urlparse(self.path).path!="/api/profile": return self.sendj({"error":"Not found"},404)
         try:
-            length=int(self.headers.get("Content-Length",0))
-            payload=json.loads(self.rfile.read(length))
+            payload=json.loads(body)
             con=db()
             try: return self.sendj(profile_store.save_profile(con,payload))
             finally: con.close()
