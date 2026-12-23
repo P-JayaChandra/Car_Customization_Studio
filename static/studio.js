@@ -91,7 +91,7 @@ export function createAutoModStudio(container, callbacks = {}) {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.12;
+  renderer.toneMappingExposure = 0.94;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   container.innerHTML = '';
   container.appendChild(renderer.domElement);
@@ -103,7 +103,7 @@ export function createAutoModStudio(container, callbacks = {}) {
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environment = envTex;
-  scene.environmentIntensity = 0.85;
+  scene.environmentIntensity = 0.38;
 
   const camera = new THREE.PerspectiveCamera(34, width / height, 0.04, 80);
   camera.position.set(4.6, 1.8, 4.9);
@@ -119,19 +119,19 @@ export function createAutoModStudio(container, callbacks = {}) {
   controls.autoRotateSpeed = 0.75;
   controls.target.set(0, 0.6, 0);
 
-  // Post-processing with subtle selective bloom for lights & LEDs
+  // Post-processing with selective bloom so ONLY real lights/LEDs glow (not paint)
   const composer = new EffectComposer(renderer);
   const renderPass = new RenderPass(scene, camera);
   composer.addPass(renderPass);
-  const bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), 0.36, 0.55, 0.96);
+  const bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), 0.20, 0.45, 1.18);
   composer.addPass(bloomPass);
   composer.addPass(new OutputPass());
 
-  // Studio lights
-  const hemi = new THREE.HemisphereLight(0xdce8f8, 0x1a1e24, 0.55);
+  // Balanced automotive showroom lights
+  const hemi = new THREE.HemisphereLight(0xdce8f8, 0x1a1e24, 0.38);
   scene.add(hemi);
 
-  const keyLight = new THREE.DirectionalLight(0xffffff, 2.2);
+  const keyLight = new THREE.DirectionalLight(0xffffff, 1.35);
   keyLight.position.set(5.5, 8.5, 6.0);
   keyLight.castShadow = true;
   keyLight.shadow.mapSize.set(2048, 2048);
@@ -145,11 +145,11 @@ export function createAutoModStudio(container, callbacks = {}) {
   keyLight.shadow.normalBias = 0.02;
   scene.add(keyLight);
 
-  const rimLight = new THREE.DirectionalLight(0x9bc7ff, 1.0);
+  const rimLight = new THREE.DirectionalLight(0x9bc7ff, 0.45);
   rimLight.position.set(-6.0, 4.0, -5.5);
   scene.add(rimLight);
 
-  const fillLight = new THREE.DirectionalLight(0xffe9d2, 0.55);
+  const fillLight = new THREE.DirectionalLight(0xffe9d2, 0.28);
   fillLight.position.set(-5.0, 2.5, 4.5);
   scene.add(fillLight);
 
@@ -477,111 +477,160 @@ export function createAutoModStudio(container, callbacks = {}) {
     return mesh;
   }
 
+  function findOpticalBounds(regex) {
+    if (!currentModel) return null;
+    currentModel.updateMatrixWorld(true);
+    const box = new THREE.Box3();
+    let found = false;
+    currentModel.traverse(o => {
+      if (!o.isMesh) return;
+      if (regex.test(o.name || '')) {
+        box.expandByObject(o);
+        found = true;
+      }
+    });
+    if (!found || box.isEmpty()) return null;
+    // Convert world box into suspensionGroup local coordinates
+    const lo = suspensionGroup.worldToLocal(box.min.clone());
+    const hi = suspensionGroup.worldToLocal(box.max.clone());
+    const minV = new THREE.Vector3(Math.min(lo.x, hi.x), Math.min(lo.y, hi.y), Math.min(lo.z, hi.z));
+    const maxV = new THREE.Vector3(Math.max(lo.x, hi.x), Math.max(lo.y, hi.y), Math.max(lo.z, hi.z));
+    return { min: minV, max: maxV, center: minV.clone().add(maxV).multiplyScalar(0.5), size: maxV.clone().sub(minV) };
+  }
+
   function buildLightingRig() {
     clearGroup(lightRigGroup);
     const { center, size, frontZ } = carBounds;
-    const fZ = center.z + frontZ * (size.z * 0.492);
-    const rZ = center.z - frontZ * (size.z * 0.492);
-    const hlY = size.y * 0.50;
-    const fogY = size.y * 0.24;
-    const tlY = size.y * 0.62;
-    const xOut = size.x * 0.34;
-    const xInd = size.x * 0.41;
+    const g = getMaterialGroups();
 
-    // Headlight housings with recessed projector lenses + reflectors
-    const housingMat = new THREE.MeshStandardMaterial({ color: 0x0e1217, roughness: 0.32, metalness: 0.72 });
-    const hlL = makeLensBar(size.x * 0.19, 0.055, 0.04, lightState.headlightColor, 2.2);
-    const hlR = makeLensBar(size.x * 0.19, 0.055, 0.04, lightState.headlightColor, 2.2);
+    // Detect actual sculpted headlight & taillight positions straight from the GLB meshes
+    const hlBounds = findOpticalBounds(/headlight|frontlight|lightblade|^lights$/i);
+    const tlBounds = findOpticalBounds(/taillight|lights_red/i);
+    const hasNativeLights = Boolean(hlBounds || tlBounds || g.headlights.length || g.taillights.length);
+
+    const hlY = hlBounds ? hlBounds.center.y : size.y * 0.48;
+    const fZ = hlBounds
+      ? (frontZ > 0 ? hlBounds.max.z : hlBounds.min.z)
+      : center.z + frontZ * (size.z * 0.44);
+    const xOut = hlBounds
+      ? Math.max(0.28, Math.min(size.x * 0.42, hlBounds.size.x * 0.41))
+      : size.x * 0.34;
+
+    const tlY = tlBounds ? tlBounds.center.y : size.y * 0.60;
+    const rZ = tlBounds
+      ? (frontZ > 0 ? tlBounds.min.z : tlBounds.max.z)
+      : center.z - frontZ * (size.z * 0.44);
+    const fogY = Math.max(0.20, hlY - 0.24);
+    const xInd = xOut * 1.04;
+
+    // Only synthesize overlay lens bars if the imported model has NO sculpted optical meshes.
+    // Models like concept.glb, supercar.glb, coupe.glb, etc. already have real curved lenses!
+    const showSynthetic = !hasNativeLights;
+
+    const hlL = makeLensBar(size.x * 0.16, 0.042, 0.025, lightState.headlightColor, 2.0);
+    const hlR = makeLensBar(size.x * 0.16, 0.042, 0.025, lightState.headlightColor, 2.0);
     hlL.position.set(-xOut, hlY, fZ);
     hlR.position.set(xOut, hlY, fZ);
+    hlL.visible = hlR.visible = showSynthetic;
 
-    const hlFrameL = new THREE.Mesh(new THREE.BoxGeometry(size.x * 0.21, 0.075, 0.03), housingMat);
-    const hlFrameR = hlFrameL.clone();
-    hlFrameL.position.set(-xOut, hlY, fZ - frontZ * 0.015);
-    hlFrameR.position.set(xOut, hlY, fZ - frontZ * 0.015);
+    const drlL = makeLensBar(size.x * 0.18, 0.014, 0.026, 0xe8f4ff, 2.2);
+    const drlR = makeLensBar(size.x * 0.18, 0.014, 0.026, 0xe8f4ff, 2.2);
+    drlL.position.set(-xOut, hlY + 0.032, fZ);
+    drlR.position.set(xOut, hlY + 0.032, fZ);
+    drlL.visible = drlR.visible = showSynthetic;
 
-    // Sleek DRL light blades
-    const drlL = makeLensBar(size.x * 0.21, 0.018, 0.045, 0xe8f4ff, 2.8);
-    const drlR = makeLensBar(size.x * 0.21, 0.018, 0.045, 0xe8f4ff, 2.8);
-    drlL.position.set(-xOut, hlY + 0.038, fZ + frontZ * 0.008);
-    drlR.position.set(xOut, hlY + 0.038, fZ + frontZ * 0.008);
+    const fogL = makeLensBar(size.x * 0.09, 0.026, 0.022, 0xffd28a, 0);
+    const fogR = makeLensBar(size.x * 0.09, 0.026, 0.022, 0xffd28a, 0);
+    fogL.position.set(-xOut * 0.96, fogY, fZ - frontZ * 0.02);
+    fogR.position.set(xOut * 0.96, fogY, fZ - frontZ * 0.02);
+    fogL.visible = fogR.visible = showSynthetic;
 
-    // Fog lights
-    const fogL = makeLensBar(size.x * 0.11, 0.032, 0.03, 0xffd28a, 0);
-    const fogR = makeLensBar(size.x * 0.11, 0.032, 0.03, 0xffd28a, 0);
-    fogL.position.set(-xOut * 1.05, fogY, fZ);
-    fogR.position.set(xOut * 1.05, fogY, fZ);
+    // Real SpotLights anchored flush at the actual left/right headlight lenses
+    const spotL = new THREE.SpotLight(0xf3f7ff, 9, 14, Math.PI * 0.18, 0.68, 1.6);
+    spotL.position.set(-xOut, hlY, fZ + frontZ * 0.02);
+    spotL.target.position.set(-xOut * 0.65, 0.0, fZ + frontZ * 6.0);
+    const spotR = new THREE.SpotLight(0xf3f7ff, 9, 14, Math.PI * 0.18, 0.68, 1.6);
+    spotR.position.set(xOut, hlY, fZ + frontZ * 0.02);
+    spotR.target.position.set(xOut * 0.65, 0.0, fZ + frontZ * 6.0);
 
-    // Real SpotLights casting headlight illumination onto the showroom floor
-    const spotL = new THREE.SpotLight(0xf3f7ff, 12, 16, Math.PI * 0.20, 0.65, 1.5);
-    spotL.position.set(-xOut, hlY, fZ + frontZ * 0.06);
-    spotL.target.position.set(-xOut * 0.7, 0.0, fZ + frontZ * 6.5);
-    const spotR = new THREE.SpotLight(0xf3f7ff, 12, 16, Math.PI * 0.20, 0.65, 1.5);
-    spotR.position.set(xOut, hlY, fZ + frontZ * 0.06);
-    spotR.target.position.set(xOut * 0.7, 0.0, fZ + frontZ * 6.5);
-
-    // Volumetric translucent light beam cones
-    const beamLen = 5.4;
-    const beamGeo = new THREE.ConeGeometry(1.15, beamLen, 32, 1, true);
+    // Subtle volumetric light beam cones starting flush inside the real headlight lenses
+    const beamLen = 4.2;
+    const beamGeo = new THREE.ConeGeometry(0.86, beamLen, 32, 1, true);
     beamGeo.translate(0, -beamLen / 2, 0);
     beamGeo.rotateX(frontZ > 0 ? -Math.PI / 2 : Math.PI / 2);
-    const beamMatL = createBeamMaterial(lightState.headlightColor, 0.26);
-    const beamMatR = createBeamMaterial(lightState.headlightColor, 0.26);
+    const beamMatL = createBeamMaterial(lightState.headlightColor, 0.14);
+    const beamMatR = createBeamMaterial(lightState.headlightColor, 0.14);
     const beamL = new THREE.Mesh(beamGeo, beamMatL);
     const beamR = new THREE.Mesh(beamGeo, beamMatR);
-    beamL.position.set(-xOut, hlY, fZ + frontZ * 0.04);
-    beamR.position.set(xOut, hlY, fZ + frontZ * 0.04);
-    beamL.rotation.x = frontZ > 0 ? 0.08 : -0.08;
-    beamR.rotation.x = frontZ > 0 ? 0.08 : -0.08;
+    beamL.position.set(-xOut, hlY, fZ + frontZ * 0.02);
+    beamR.position.set(xOut, hlY, fZ + frontZ * 0.02);
+    beamL.rotation.x = frontZ > 0 ? 0.09 : -0.09;
+    beamR.rotation.x = frontZ > 0 ? 0.09 : -0.09;
 
-    // Wide rear LED taillight bars + brake accent bar
-    const tailL = makeLensBar(size.x * 0.26, 0.036, 0.03, lightState.taillightColor, 1.8);
-    const tailR = makeLensBar(size.x * 0.26, 0.036, 0.03, lightState.taillightColor, 1.8);
-    tailL.position.set(-size.x * 0.28, tlY, rZ);
-    tailR.position.set(size.x * 0.28, tlY, rZ);
-    const tailCenter = makeLensBar(size.x * 0.30, 0.022, 0.03, lightState.taillightColor, 1.4);
+    // Fallback rear bars (hidden when the model already has sculpted taillights)
+    const tailL = makeLensBar(size.x * 0.22, 0.03, 0.022, lightState.taillightColor, 1.6);
+    const tailR = makeLensBar(size.x * 0.22, 0.03, 0.022, lightState.taillightColor, 1.6);
+    tailL.position.set(-size.x * 0.26, tlY, rZ);
+    tailR.position.set(size.x * 0.26, tlY, rZ);
+    const tailCenter = makeLensBar(size.x * 0.26, 0.018, 0.022, lightState.taillightColor, 1.2);
     tailCenter.position.set(0, tlY, rZ);
+    tailL.visible = tailR.visible = tailCenter.visible = showSynthetic;
 
-    // Rear reverse white lights
-    const revL = makeLensBar(size.x * 0.10, 0.026, 0.032, 0xffffff, 0);
-    const revR = makeLensBar(size.x * 0.10, 0.026, 0.032, 0xffffff, 0);
-    revL.position.set(-size.x * 0.16, tlY - 0.055, rZ);
-    revR.position.set(size.x * 0.16, tlY - 0.055, rZ);
+    const revL = makeLensBar(size.x * 0.09, 0.022, 0.022, 0xffffff, 0);
+    const revR = makeLensBar(size.x * 0.09, 0.022, 0.022, 0xffffff, 0);
+    revL.position.set(-size.x * 0.14, tlY - 0.05, rZ);
+    revR.position.set(size.x * 0.14, tlY - 0.05, rZ);
+    revL.visible = revR.visible = showSynthetic;
 
-    // Turn indicator amber bars (front + rear)
-    const indFL = makeLensBar(0.11, 0.024, 0.046, 0xff9500, 0);
-    const indFR = makeLensBar(0.11, 0.024, 0.046, 0xff9500, 0);
-    const indRL = makeLensBar(0.14, 0.026, 0.036, 0xff9500, 0);
-    const indRR = makeLensBar(0.14, 0.026, 0.036, 0xff9500, 0);
-    indFL.position.set(-xInd, hlY - 0.01, fZ + frontZ * 0.006);
-    indFR.position.set(xInd, hlY - 0.01, fZ + frontZ * 0.006);
-    indRL.position.set(-xInd * 0.96, tlY - 0.035, rZ - frontZ * 0.004);
-    indRR.position.set(xInd * 0.96, tlY - 0.035, rZ - frontZ * 0.004);
+    const indFL = makeLensBar(0.09, 0.02, 0.024, 0xff9500, 0);
+    const indFR = makeLensBar(0.09, 0.02, 0.024, 0xff9500, 0);
+    const indRL = makeLensBar(0.11, 0.022, 0.024, 0xff9500, 0);
+    const indRR = makeLensBar(0.11, 0.022, 0.024, 0xff9500, 0);
+    indFL.position.set(-xInd, hlY - 0.01, fZ);
+    indFR.position.set(xInd, hlY - 0.01, fZ);
+    indRL.position.set(-xInd * 0.92, tlY - 0.03, rZ);
+    indRR.position.set(xInd * 0.92, tlY - 0.03, rZ);
+    indFL.visible = indFR.visible = indRL.visible = indRR.visible = showSynthetic;
 
-    // Interior ambient PointLight + thin dashboard LED strip
-    const cabinLight = new THREE.PointLight(lightState.ambientColor, 1.4, 2.8, 1.5);
-    cabinLight.position.set(center.x, center.y + size.y * 0.16, center.z);
-    const cabinStrip = makeLensBar(size.x * 0.56, 0.012, 0.018, lightState.ambientColor, 2.2);
-    cabinStrip.position.set(center.x, dashTargetLocal.y + 0.04, dashTargetLocal.z - frontZ * 0.18);
+    // Soft interior ambient PointLight & dash strip anchored inside the real cabin
+    const cabinLight = new THREE.PointLight(lightState.ambientColor, 1.0, 2.4, 1.6);
+    cabinLight.position.set(center.x, center.y + size.y * 0.14, center.z);
+    const cabinStrip = makeLensBar(size.x * 0.42, 0.01, 0.012, lightState.ambientColor, 1.8);
+    cabinStrip.position.set(center.x, dashTargetLocal.y + 0.03, dashTargetLocal.z - frontZ * 0.22);
 
-    // Subtle tail ground glow
-    const tailGlow = new THREE.PointLight(lightState.taillightColor, 1.8, 3.2, 2);
-    tailGlow.position.set(0, tlY * 0.65, rZ - frontZ * 0.25);
+    // Real rear glow anchored right at the actual taillight bar
+    const tailGlow = new THREE.PointLight(lightState.taillightColor, 1.1, 2.8, 2);
+    tailGlow.position.set(0, tlY * 0.85, rZ - frontZ * 0.18);
+
+    // Subtle ground fog lights (visible only when fog lights are toggled ON)
+    const fogSpotL = new THREE.SpotLight(0xffd28a, 0, 8, Math.PI * 0.28, 0.75, 1.8);
+    fogSpotL.position.set(-xOut * 0.9, fogY, fZ);
+    fogSpotL.target.position.set(-xOut * 1.1, 0.0, fZ + frontZ * 3.5);
+    const fogSpotR = new THREE.SpotLight(0xffd28a, 0, 8, Math.PI * 0.28, 0.75, 1.8);
+    fogSpotR.position.set(xOut * 0.9, fogY, fZ);
+    fogSpotR.target.position.set(xOut * 1.1, 0.0, fZ + frontZ * 3.5);
+
+    // Real reverse illumination glow behind the tail when Reverse is ON
+    const revGlow = new THREE.PointLight(0xffffff, 0, 4.5, 1.8);
+    revGlow.position.set(0, tlY * 0.7, rZ - frontZ * 0.22);
 
     lightRigGroup.add(
-      hlFrameL, hlFrameR, hlL, hlR, drlL, drlR, fogL, fogR,
-      spotL, spotL.target, spotR, spotR.target, beamL, beamR,
+      hlL, hlR, drlL, drlR, fogL, fogR,
+      spotL, spotL.target, spotR, spotR.target,
+      fogSpotL, fogSpotL.target, fogSpotR, fogSpotR.target,
+      beamL, beamR,
       tailL, tailR, tailCenter, revL, revR,
       indFL, indFR, indRL, indRR,
-      cabinLight, cabinStrip, tailGlow
+      cabinLight, cabinStrip, tailGlow, revGlow
     );
 
     activeLightRig = {
       hlL, hlR, drlL, drlR, fogL, fogR,
-      spotL, spotR, beamL, beamR, beamMatL, beamMatR,
+      spotL, spotR, fogSpotL, fogSpotR,
+      beamL, beamR, beamMatL, beamMatR,
       tailL, tailR, tailCenter, revL, revR,
       indFL, indFR, indRL, indRR,
-      cabinLight, cabinStrip, tailGlow,
+      cabinLight, cabinStrip, tailGlow, revGlow,
     };
     syncLightingState(0);
   }
@@ -597,73 +646,77 @@ export function createAutoModStudio(container, callbacks = {}) {
 
     r.hlL.material.emissive.copy(hlCol);
     r.hlR.material.emissive.copy(hlCol);
-    r.hlL.material.emissiveIntensity = hlOn ? (hi ? 4.2 : 2.6) : 0.05;
-    r.hlR.material.emissiveIntensity = hlOn ? (hi ? 4.2 : 2.6) : 0.05;
+    r.hlL.material.emissiveIntensity = hlOn ? (hi ? 3.2 : 2.0) : 0.05;
+    r.hlR.material.emissiveIntensity = hlOn ? (hi ? 3.2 : 2.0) : 0.05;
 
     r.spotL.color.copy(hlCol);
     r.spotR.color.copy(hlCol);
-    r.spotL.intensity = hlOn ? (hi ? 24 : 13) : 0;
-    r.spotR.intensity = hlOn ? (hi ? 24 : 13) : 0;
-    r.spotL.angle = hi ? Math.PI * 0.25 : Math.PI * 0.19;
-    r.spotR.angle = hi ? Math.PI * 0.25 : Math.PI * 0.19;
+    r.spotL.intensity = hlOn ? (hi ? 18 : 9) : 0;
+    r.spotR.intensity = hlOn ? (hi ? 18 : 9) : 0;
+    r.spotL.angle = hi ? Math.PI * 0.23 : Math.PI * 0.17;
+    r.spotR.angle = hi ? Math.PI * 0.23 : Math.PI * 0.17;
+
+    r.fogSpotL.intensity = lightState.fogLights ? 7.5 : 0;
+    r.fogSpotR.intensity = lightState.fogLights ? 7.5 : 0;
 
     r.beamL.visible = hlOn;
     r.beamR.visible = hlOn;
     r.beamMatL.uniforms.uColor.value.copy(hlCol);
     r.beamMatR.uniforms.uColor.value.copy(hlCol);
-    r.beamMatL.uniforms.uIntensity.value = hi ? 0.42 : 0.24;
-    r.beamMatR.uniforms.uIntensity.value = hi ? 0.42 : 0.24;
+    r.beamMatL.uniforms.uIntensity.value = hi ? 0.26 : 0.14;
+    r.beamMatR.uniforms.uIntensity.value = hi ? 0.26 : 0.14;
 
-    r.drlL.material.emissiveIntensity = lightState.drl ? 2.9 : 0.04;
-    r.drlR.material.emissiveIntensity = lightState.drl ? 2.9 : 0.04;
+    r.drlL.material.emissiveIntensity = lightState.drl ? 2.2 : 0.04;
+    r.drlR.material.emissiveIntensity = lightState.drl ? 2.2 : 0.04;
 
-    r.fogL.material.emissiveIntensity = lightState.fogLights ? 2.8 : 0.04;
-    r.fogR.material.emissiveIntensity = lightState.fogLights ? 2.8 : 0.04;
+    r.fogL.material.emissiveIntensity = lightState.fogLights ? 2.2 : 0.04;
+    r.fogR.material.emissiveIntensity = lightState.fogLights ? 2.2 : 0.04;
 
-    const tailPower = lightState.brakeLights ? 4.5 : (lightState.tailLights ? 1.8 : 0.04);
+    const tailPower = lightState.brakeLights ? 3.4 : (lightState.tailLights ? 1.5 : 0.04);
     r.tailL.material.emissive.copy(tlCol);
     r.tailR.material.emissive.copy(tlCol);
     r.tailCenter.material.emissive.copy(tlCol);
     r.tailL.material.emissiveIntensity = tailPower;
     r.tailR.material.emissiveIntensity = tailPower;
-    r.tailCenter.material.emissiveIntensity = lightState.brakeLights ? 3.8 : (lightState.tailLights ? 1.2 : 0.04);
+    r.tailCenter.material.emissiveIntensity = lightState.brakeLights ? 2.8 : (lightState.tailLights ? 1.0 : 0.04);
     r.tailGlow.color.copy(tlCol);
-    r.tailGlow.intensity = lightState.brakeLights ? 4.2 : (lightState.tailLights ? 1.4 : 0);
+    r.tailGlow.intensity = lightState.brakeLights ? 3.2 : (lightState.tailLights ? 1.0 : 0);
 
-    r.revL.material.emissiveIntensity = lightState.reverseLights ? 3.4 : 0.04;
-    r.revR.material.emissiveIntensity = lightState.reverseLights ? 3.4 : 0.04;
+    r.revL.material.emissiveIntensity = lightState.reverseLights ? 2.8 : 0.04;
+    r.revR.material.emissiveIntensity = lightState.reverseLights ? 2.8 : 0.04;
+    r.revGlow.intensity = lightState.reverseLights ? 3.5 : 0;
 
     const blinkOn = Math.sin(blinkPhase * 10.0) > 0;
     const leftOn = (lightState.indicatorLeft || lightState.hazard) && blinkOn;
     const rightOn = (lightState.indicatorRight || lightState.hazard) && blinkOn;
-    r.indFL.material.emissiveIntensity = leftOn ? 4.0 : 0.04;
-    r.indRL.material.emissiveIntensity = leftOn ? 4.0 : 0.04;
-    r.indFR.material.emissiveIntensity = rightOn ? 4.0 : 0.04;
-    r.indRR.material.emissiveIntensity = rightOn ? 4.0 : 0.04;
+    r.indFL.material.emissiveIntensity = leftOn ? 3.4 : 0.04;
+    r.indRL.material.emissiveIntensity = leftOn ? 3.4 : 0.04;
+    r.indFR.material.emissiveIntensity = rightOn ? 3.4 : 0.04;
+    r.indRR.material.emissiveIntensity = rightOn ? 3.4 : 0.04;
 
     r.cabinLight.color.copy(ambCol);
-    r.cabinLight.intensity = lightState.ambientInterior ? lightState.ambientIntensity * 2.2 : 0;
+    r.cabinLight.intensity = lightState.ambientInterior ? lightState.ambientIntensity * 1.4 : 0;
     r.cabinStrip.material.emissive.copy(ambCol);
-    r.cabinStrip.material.emissiveIntensity = lightState.ambientInterior ? lightState.ambientIntensity * 2.8 : 0.04;
+    r.cabinStrip.material.emissiveIntensity = lightState.ambientInterior ? lightState.ambientIntensity * 2.0 : 0.04;
 
-    // Also drive native GLB light materials so the car's own sculpted optical lenses glow!
+    // Drive native GLB optical lens materials directly
     const groups = getMaterialGroups();
     for (const m of groups.headlights) {
       if (m.emissive) {
         m.emissive.copy(hlCol);
-        m.emissiveIntensity = hlOn ? (hi ? 3.2 : 1.9) : (lightState.drl ? 0.7 : 0.0);
+        m.emissiveIntensity = hlOn ? (hi ? 2.8 : 1.7) : (lightState.drl ? 0.65 : 0.0);
       }
     }
     for (const m of groups.taillights) {
       if (m.emissive) {
         m.emissive.copy(tlCol);
-        m.emissiveIntensity = lightState.brakeLights ? 3.4 : (lightState.tailLights ? 1.4 : 0.0);
+        m.emissiveIntensity = lightState.brakeLights ? 2.8 : (lightState.tailLights ? 1.2 : 0.0);
       }
     }
     for (const m of groups.indicators) {
       if (m.emissive) {
         m.emissive.set('#ff9500');
-        m.emissiveIntensity = (leftOn || rightOn) ? 3.5 : 0.0;
+        m.emissiveIntensity = (leftOn || rightOn) ? 3.2 : 0.0;
       }
     }
   }
@@ -793,16 +846,16 @@ export function createAutoModStudio(container, callbacks = {}) {
     if (!currentModel) return;
     const g = getMaterialGroups();
 
-    // Finish presets
-    let metal = Number(cfg.metallic ?? 0.65);
-    let rough = Number(cfg.roughness ?? 0.24);
-    let clearcoat = 0.9;
-    let clearcoatRough = 0.08;
-    if (cfg.finish === 'chrome') { metal = 1.0; rough = 0.04; clearcoat = 1.0; clearcoatRough = 0.02; }
-    else if (cfg.finish === 'matte') { metal = 0.15; rough = 0.88; clearcoat = 0.0; }
-    else if (cfg.finish === 'satin') { metal = 0.45; rough = 0.48; clearcoat = 0.3; }
-    else if (cfg.finish === 'metallic') { metal = 0.9; rough = 0.18; clearcoat = 1.0; }
-    else if (cfg.finish === 'gloss') { metal = 0.35; rough = 0.12; clearcoat = 1.0; }
+    // Balanced automotive OEM paint finishes (no mirror/over-shiny glare)
+    let metal = Number(cfg.metallic ?? 0.25);
+    let rough = Number(cfg.roughness ?? 0.34);
+    let clearcoat = 0.45;
+    let clearcoatRough = 0.22;
+    if (cfg.finish === 'chrome') { metal = 0.94; rough = 0.12; clearcoat = 0.55; clearcoatRough = 0.08; }
+    else if (cfg.finish === 'matte') { metal = 0.06; rough = 0.90; clearcoat = 0.0; clearcoatRough = 0.95; }
+    else if (cfg.finish === 'satin') { metal = 0.28; rough = 0.54; clearcoat = 0.18; clearcoatRough = 0.42; }
+    else if (cfg.finish === 'metallic') { metal = 0.58; rough = 0.32; clearcoat = 0.50; clearcoatRough = 0.22; }
+    else if (cfg.finish === 'gloss') { metal = 0.18; rough = 0.30; clearcoat = 0.48; clearcoatRough = 0.18; }
 
     const applyMatSet = (mats, hex, mVal = null, rVal = null, alpha = null, cc = null, ccr = null) => {
       const col = new THREE.Color(hex);
@@ -1042,7 +1095,7 @@ export function createAutoModStudio(container, callbacks = {}) {
       outerRing.material.color.set(acid);
     }
     if (exposure !== undefined) renderer.toneMappingExposure = Number(exposure);
-    if (shadow !== undefined) keyLight.intensity = Number(shadow) * 1.8;
+    if (shadow !== undefined) keyLight.intensity = Number(shadow) * 1.15;
     if (autoRotate !== undefined) controls.autoRotate = Boolean(autoRotate && !reduced);
     if (reduced !== undefined) reducedMotion = Boolean(reduced);
   }

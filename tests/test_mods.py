@@ -40,6 +40,13 @@ class ExteriorInteriorModTests(unittest.TestCase):
         self.assertIn("new THREE.Euler(0.84, 0, 0)", studio_js)
         self.assertIn("box.max.y, box.max.z", studio_js)
 
+    def test_paint_glare_is_controlled_and_lights_anchor_to_native_meshes(self):
+        studio_js = (STATIC / "studio.js").read_text(encoding="utf-8")
+        self.assertIn("function findOpticalBounds", studio_js)
+        self.assertIn("const showSynthetic = !hasNativeLights;", studio_js)
+        self.assertIn("scene.environmentIntensity = 0.38;", studio_js)
+        self.assertIn("UnrealBloomPass(new THREE.Vector2(width, height), 0.20, 0.45, 1.18)", studio_js)
+
     def test_ui_exposes_all_studio_modes_and_controls(self):
         html = (STATIC / "index.html").read_text(encoding="utf-8")
         for token in (
