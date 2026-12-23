@@ -13,9 +13,9 @@ const DEFAULT_MODEL_LABEL = 'Khronos Concept GT (Openable Flagship)';
 
 const defaultConfig = {
   bodyColor: '#b8c5d4',
-  finish: 'metallic',
-  metallic: 0.85,
-  roughness: 0.2,
+  finish: 'gloss',
+  metallic: 0.18,
+  roughness: 0.30,
   secondaryColor: '#1f242b',
   trimColor: '#1f242b',
   trimMetallic: 0.55,
@@ -1052,11 +1052,11 @@ const THEME_FONTS = {
 };
 const THEME_DENSITY = { compact: '12px', default: '18px', spacious: '26px' };
 const THEME_PRESETS = {
-  lime: { bg: '#080b0f', panel: '#111820', surface: '#0b1117', line: '#26313c', accent: '#d8f36a', text: '#f1f4f6', muted: '#8996a3', stage: '#34424b', radius: 0, font: 'sans', density: 'default', exposure: 1.15, shadow: 1.2, autoRotate: true, reducedMotion: false },
-  cyan: { bg: '#060b14', panel: '#0e1624', surface: '#08101c', line: '#1f3148', accent: '#38d9ff', text: '#e8f1fb', muted: '#8198b3', stage: '#1b3a52', radius: 6, font: 'display', density: 'default', exposure: 1.2, shadow: 1.1, autoRotate: true, reducedMotion: false },
-  crimson: { bg: '#0d0a0b', panel: '#191315', surface: '#120d0f', line: '#35262a', accent: '#ff4d5a', text: '#f5ecee', muted: '#a58e93', stage: '#45262b', radius: 2, font: 'display', density: 'compact', exposure: 1.25, shadow: 1.35, autoRotate: true, reducedMotion: false },
-  gold: { bg: '#0b0a08', panel: '#171410', surface: '#100e0b', line: '#362e23', accent: '#f5c542', text: '#f4f0e8', muted: '#9f9583', stage: '#473d2c', radius: 4, font: 'sans', density: 'spacious', exposure: 1.1, shadow: 1.25, autoRotate: true, reducedMotion: false },
-  light: { bg: '#eef2f6', panel: '#ffffff', surface: '#f5f7fa', line: '#d0d8e2', accent: '#2563eb', text: '#111827', muted: '#5b6676', stage: '#cbd5e1', radius: 10, font: 'sans', density: 'default', exposure: 1.05, shadow: 0.9, autoRotate: true, reducedMotion: false },
+  lime: { bg: '#080b0f', panel: '#111820', surface: '#0b1117', line: '#26313c', accent: '#d8f36a', text: '#f1f4f6', muted: '#8996a3', stage: '#34424b', radius: 0, font: 'sans', density: 'default', exposure: 0.95, shadow: 1.15, autoRotate: true, reducedMotion: false },
+  cyan: { bg: '#060b14', panel: '#0e1624', surface: '#08101c', line: '#1f3148', accent: '#38d9ff', text: '#e8f1fb', muted: '#8198b3', stage: '#1b3a52', radius: 6, font: 'display', density: 'default', exposure: 0.98, shadow: 1.1, autoRotate: true, reducedMotion: false },
+  crimson: { bg: '#0d0a0b', panel: '#191315', surface: '#120d0f', line: '#35262a', accent: '#ff4d5a', text: '#f5ecee', muted: '#a58e93', stage: '#45262b', radius: 2, font: 'display', density: 'compact', exposure: 1.0, shadow: 1.25, autoRotate: true, reducedMotion: false },
+  gold: { bg: '#0b0a08', panel: '#171410', surface: '#100e0b', line: '#362e23', accent: '#f5c542', text: '#f4f0e8', muted: '#9f9583', stage: '#473d2c', radius: 4, font: 'sans', density: 'spacious', exposure: 0.94, shadow: 1.15, autoRotate: true, reducedMotion: false },
+  light: { bg: '#eef2f6', panel: '#ffffff', surface: '#f5f7fa', line: '#d0d8e2', accent: '#2563eb', text: '#111827', muted: '#5b6676', stage: '#cbd5e1', radius: 10, font: 'sans', density: 'default', exposure: 0.92, shadow: 0.85, autoRotate: true, reducedMotion: false },
 };
 let activeThemePreset = 'lime';
 let theme = { ...THEME_PRESETS.lime };
