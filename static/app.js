@@ -4,7 +4,7 @@
  * replaceable 3D aero parts, realistic lighting rig, hinge-animated openables,
  * first-person interior camera, custom 3D LED Studio, Undo/Redo, Profile, Garage, and Theme Studio.
  */
-import { createAutoModStudio } from './studio.js';
+import { createAutoModStudio } from './studio.js?v=3';
 
 const $ = s => document.querySelector(s);
 
@@ -142,6 +142,12 @@ try {
     onLoaded(caps) {
       modelCaps = caps;
       updateCapsDisplay();
+      const dBtn = $('#doorsToggle');
+      if (dBtn) {
+        dBtn.disabled = caps.openables.length === 0;
+        dBtn.classList.remove('active');
+        dBtn.textContent = caps.openables.length ? 'OPEN DOORS' : 'NO HINGES';
+      }
       studio.applyConfig(config);
       studio.setLightState(lightState);
       studio.rebuildCustomLeds(installedLeds);
@@ -720,8 +726,13 @@ document.querySelectorAll('#cameraBar [data-cam]').forEach(b =>
     const cam = b.dataset.cam;
     studio.setCameraView(cam);
     highlightCamChip(cam);
-    if (cam === 'engine' && !modelCaps.openables.find(o => o.key === 'hood')?.isOpen) {
-      studio.setOpenable('hood', true);
+    if (cam === 'engine' && modelCaps.openables.find(o => o.key === 'hood')) {
+      const hood = modelCaps.openables.find(o => o.key === 'hood');
+      if (!hood.isOpen) {
+        hood.isOpen = true;
+        studio.setOpenable('hood', true);
+        if (currentMode === 'open') setTab('parts');
+      }
     }
   })
 );
@@ -737,6 +748,23 @@ document.querySelectorAll('.swatch').forEach(b =>
   })
 );
 
+let allDoorsOpen = false;
+$('#doorsToggle')?.addEventListener('click', () => {
+  if (!modelCaps.openables.length) {
+    setNotice('This model has no separate hinge nodes. Load Khronos Concept GT from the Showroom for openable doors, hood & hatch.');
+    return;
+  }
+  allDoorsOpen = !allDoorsOpen;
+  studio.setAllOpenables(allDoorsOpen);
+  modelCaps.openables.forEach(o => (o.isOpen = allDoorsOpen));
+  const btn = $('#doorsToggle');
+  if (btn) {
+    btn.classList.toggle('active', allDoorsOpen);
+    btn.textContent = allDoorsOpen ? 'CLOSE DOORS' : 'OPEN DOORS';
+  }
+  if (currentMode === 'open') setTab('parts');
+  setNotice(allDoorsOpen ? 'Opened all doors, hood, rear hatch & roof panel.' : 'Closed all doors, hood, rear hatch & roof panel.');
+});
 $('#xrayToggle')?.addEventListener('click', () => setXrayGlass(!xrayGlass));
 $('#interiorCam')?.addEventListener('click', () => setMode(currentMode === 'interior' ? 'exterior' : 'interior'));
 $('#resetCamera')?.addEventListener('click', () => {
