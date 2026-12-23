@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AutoMod — 3D Customization Studio</title>
+<link rel="stylesheet" href="/style.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "/vendor/three/build/three.module.min.js",
+    "three/addons/": "/vendor/three/jsm/"
+  }
+}
+</script>
+</head>
+<body class="studio-page">
+<header class="nav studio-nav">
+<div class="nav-left">
+<a class="back-link" href="/">← ALL CARS</a>
+<a class="brand" href="/">AUTOMOD<span> / STUDIO</span></a>
+</div>
+<div class="studio-title-wrap">
+<b id="vehicleTitle">KHRONOS CONCEPT GT</b>
+<small id="modelCaps">Loading capabilities…</small>
+</div>
+<div class="nav-right">
+<button id="undoBtn" class="nav-btn" type="button" title="Undo (Ctrl+Z)" disabled>UNDO</button>
+<button id="redoBtn" class="nav-btn" type="button" title="Redo (Ctrl+Y)" disabled>REDO</button>
+<button id="openTheme" class="theme-toggle" type="button" aria-controls="themeDrawer" aria-expanded="false">THEME</button>
+</div>
+</header>
+
+<main class="studio-main">
+<section class="stage studio-stage">
+<div class="stage-top">
+<span><span class="live-dot"></span> LIVE 3D VIEWPORT</span>
+<div class="stage-actions">
+<button id="rotateToggle" class="ghost active" type="button" aria-pressed="true" title="Toggle automatic vehicle rotation">ROTATE: ON</button>
+<button id="xrayToggle" class="ghost" type="button" aria-pressed="false" title="Make windows transparent to inspect interior">CLEAR GLASS</button>
+<button id="interiorCam" class="ghost" type="button" title="First-person driver seat view">INTERIOR VIEW</button>
+<button id="resetCamera" class="ghost" type="button" title="Reset camera to perspective view">RESET VIEW</button>
+<button id="fullscreen" class="ghost" type="button" title="Toggle fullscreen viewport">⛶ FULLSCREEN</button>
+</div>
+</div>
+<div class="viewer-wrap studio-viewer-wrap" id="viewerWrap">
+<div id="threeCanvasHost" class="three-canvas-host" aria-label="Interactive 3D car studio"></div>
+<div id="loaderOverlay" class="loader-overlay"><div class="loader-box"><b id="loaderText">Initializing local Three.js studio…</b><div class="progress"><div id="loaderFill" class="progress-fill"></div></div></div></div>
+<div id="viewerError" class="viewer-error" hidden>Could not load model. Import a local GLB/GLTF file from the sidebar.</div>
+<div class="viewer-hint">DRAG TO ROTATE <span>·</span> SCROLL TO ZOOM <span>·</span> RIGHT-CLICK TO PAN <span>·</span> CLICK DOORS/HOOD TO OPEN</div>
+<div id="placementBanner" class="placement-banner" hidden>CLICK ANY SPOT ON THE 3D CAR TO PLACE LED · PRESS ESC TO STOP</div>
+</div>
+<div class="camera-bar" id="cameraBar" role="toolbar" aria-label="Camera views">
+<button type="button" class="cam-chip active" data-cam="perspective">3/4 VIEW</button>
+<button type="button" class="cam-chip" data-cam="front">FRONT</button>
+<button type="button" class="cam-chip" data-cam="rear">REAR</button>
+<button type="button" class="cam-chip" data-cam="left">LEFT</button>
+<button type="button" class="cam-chip" data-cam="right">RIGHT</button>
+<button type="button" class="cam-chip" data-cam="top">TOP</button>
+<button type="button" class="cam-chip" data-cam="interior">DRIVER SEAT</button>
+<button type="button" class="cam-chip" data-cam="engine">ENGINE BAY</button>
+</div>
+<div class="stage-bottom">
+<div><small>LOADED 3D FILE</small><b id="modelName">Khronos Concept GT</b> <span class="muted" id="modelFormat">GLB · LOCAL</span></div>
+<div class="swatches">
+<button class="swatch active" data-color="#b8c5d4" style="--swatch:#b8c5d4" title="Silver"></button>
+<button class="swatch" data-color="#151922" style="--swatch:#151922" title="Black"></button>
+<button class="swatch" data-color="#b3212d" style="--swatch:#b3212d" title="Red"></button>
+<button class="swatch" data-color="#164b80" style="--swatch:#164b80" title="Blue"></button>
+<button class="swatch" data-color="#f1f0e8" style="--swatch:#f1f0e8" title="Pearl"></button>
+<button class="swatch" data-color="#d8f36a" style="--swatch:#d8f36a" title="Acid Lime"></button>
+</div>
+</div>
+</section>
+
+<aside class="panel studio-sidebar">
+<div class="panel-head"><span>CUSTOMIZE</span><span class="muted">LIVE 3D</span></div>
+<div class="mode-switch mode-switch-5" id="modeSwitch" role="tablist" aria-label="Modification zone">
+<button type="button" class="mode-btn active" data-mode="exterior" role="tab" aria-selected="true">EXTERIOR</button>
+<button type="button" class="mode-btn" data-mode="interior" role="tab" aria-selected="false">INTERIOR</button>
+<button type="button" class="mode-btn" data-mode="lights" role="tab" aria-selected="false">LIGHTS</button>
+<button type="button" class="mode-btn" data-mode="open" role="tab" aria-selected="false">OPEN</button>
+<button type="button" class="mode-btn" data-mode="leds" role="tab" aria-selected="false">LEDS</button>
+</div>
+<div class="tabs subtabs" id="tabs"></div>
+<div id="zoneStatus" class="zone-status">Checking loaded model capabilities…</div>
+<div class="tab-content" id="tabContent"></div>
+
+<div class="panel-head subhead"><span>INSTALLED MODS</span></div>
+<div id="installedSummary" class="installed-summary">Factory spec</div>
+
+<div class="panel-head subhead"><span>IMPORT LOCAL MODEL</span></div>
+<div class="upload-zone compact-upload" id="dropZone"><input id="modelFile" type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json"><b>＋ Drop or browse .GLB / .GLTF</b></div>
+
+<div class="panel-head subhead"><span>BUILD ACTIONS</span></div>
+<button class="primary-btn" id="saveBuild">SAVE BUILD</button>
+<div class="action-pair">
+<button class="secondary-btn" id="exportConfig">EXPORT JSON</button>
+<button class="secondary-btn" id="resetBuild">RESET MODS</button>
+</div>
+<div class="notice" id="notice">100% offline Three.js PBR studio.</div>
+</aside>
+</main>
+
+<div id="themeBackdrop" class="theme-backdrop"></div>
+<aside id="themeDrawer" class="theme-drawer" aria-label="Theme studio" aria-hidden="true">
+<div class="theme-drawer-head">
+<div><div class="eyebrow">APPEARANCE</div><h3>THEME STUDIO</h3></div>
+<button id="closeTheme" class="ghost" type="button">CLOSE</button>
+</div>
+<div class="panel-head subhead"><span>PRESETS</span></div>
+<div id="themePresets" class="theme-presets">
+<button type="button" class="preset-btn active" data-preset="lime"><span class="preset-dot" style="background:#d8f36a"></span>AutoMod Lime</button>
+<button type="button" class="preset-btn" data-preset="cyan"><span class="preset-dot" style="background:#38d9ff"></span>Midnight Cyan</button>
+<button type="button" class="preset-btn" data-preset="crimson"><span class="preset-dot" style="background:#ff4d5a"></span>Track Crimson</button>
+<button type="button" class="preset-btn" data-preset="gold"><span class="preset-dot" style="background:#f5c542"></span>Stealth Gold</button>
+<button type="button" class="preset-btn" data-preset="light"><span class="preset-dot" style="background:#2563eb"></span>Pearl Showroom</button>
+</div>
+<div class="panel-head subhead"><span>COLORS</span></div>
+<div class="theme-color-grid">
+<div class="theme-field"><label for="themeBg">BACKGROUND</label><div class="color-line"><input id="themeBg" type="color" value="#080b0f"><span id="themeBgHex">#080B0F</span></div></div>
+<div class="theme-field"><label for="themePanel">PANELS</label><div class="color-line"><input id="themePanel" type="color" value="#111820"><span id="themePanelHex">#111820</span></div></div>
+<div class="theme-field"><label for="themeSurface">INPUTS</label><div class="color-line"><input id="themeSurface" type="color" value="#0b1117"><span id="themeSurfaceHex">#0B1117</span></div></div>
+<div class="theme-field"><label for="themeLine">BORDERS</label><div class="color-line"><input id="themeLine" type="color" value="#26313c"><span id="themeLineHex">#26313C</span></div></div>
+<div class="theme-field"><label for="themeAccent">ACCENT</label><div class="color-line"><input id="themeAccent" type="color" value="#d8f36a"><span id="themeAccentHex">#D8F36A</span></div></div>
+<div class="theme-field"><label for="themeText">TEXT</label><div class="color-line"><input id="themeText" type="color" value="#f1f4f6"><span id="themeTextHex">#F1F4F6</span></div></div>
+<div class="theme-field"><label for="themeMuted">MUTED TEXT</label><div class="color-line"><input id="themeMuted" type="color" value="#8996a3"><span id="themeMutedHex">#8996A3</span></div></div>
+<div class="theme-field"><label for="themeStage">STAGE GLOW</label><div class="color-line"><input id="themeStage" type="color" value="#34424b"><span id="themeStageHex">#34424B</span></div></div>
+</div>
+<div class="panel-head subhead"><span>LAYOUT &amp; TYPOGRAPHY</span></div>
+<div class="theme-field"><label for="themeRadius"><span>CORNER RADIUS</span><b id="themeRadiusVal">0px</b></label><input id="themeRadius" type="range" min="0" max="16" step="1" value="0"></div>
+<div class="theme-field"><label for="themeFont">FONT FAMILY</label><select id="themeFont"><option value="sans">Inter / Clean Sans</option><option value="display">Space / Geometric</option><option value="mono">JetBrains / Mono</option></select></div>
+<div class="theme-field"><label for="themeDensity">PANEL DENSITY</label><select id="themeDensity"><option value="compact">Compact</option><option value="default" selected>Default</option><option value="spacious">Spacious</option></select></div>
+<div class="panel-head subhead"><span>3D VIEWPORT</span></div>
+<div class="theme-field"><label for="themeExposure"><span>LIGHTING EXPOSURE</span><b id="themeExposureVal">0.95</b></label><input id="themeExposure" type="range" min="0.5" max="1.8" step="0.05" value="0.95"></div>
+<div class="theme-field"><label for="themeShadow"><span>SHADOW INTENSITY</span><b id="themeShadowVal">1.15</b></label><input id="themeShadow" type="range" min="0" max="2.0" step="0.05" value="1.15"></div>
+<label class="theme-toggle-row" for="themeAutoRotate"><span>Auto-rotate vehicle</span><input id="themeAutoRotate" type="checkbox" checked></label>
+<label class="theme-toggle-row" for="themeReducedMotion"><span>Reduced motion</span><input id="themeReducedMotion" type="checkbox"></label>
+<div class="theme-actions">
+<button id="exportThemeBtn" type="button" class="secondary-btn">EXPORT JSON</button>
+<button id="resetThemeBtn" type="button" class="secondary-btn">RESET THEME</button>
+</div>
+<div class="notice" id="themeNotice">Saved automatically in this browser.</div>
+</aside>
+<script type="module" src="/app.js"></script>
+</body></html>

@@ -27,7 +27,7 @@ class ThemeStudioTests(unittest.TestCase):
                 self.assertIn(token, css)
 
     def test_html_includes_theme_drawer_and_controls(self):
-        html = (STATIC / "index.html").read_text(encoding="utf-8")
+        html = (STATIC / "studio.html").read_text(encoding="utf-8")
         for element_id in (
             'id="openTheme"',
             'id="themeDrawer"',
