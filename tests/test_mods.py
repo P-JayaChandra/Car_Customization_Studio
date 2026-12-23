@@ -24,6 +24,11 @@ class ExteriorInteriorModTests(unittest.TestCase):
         self.assertIn("/vendor/three/build/three.module.min.js", html)
         self.assertIn('src="/app.js"', html)
 
+    def test_hidden_overlays_cannot_block_viewport(self):
+        css = (STATIC / "style.css").read_text(encoding="utf-8")
+        self.assertIn("[hidden] { display: none !important; }", css)
+        self.assertIn(".viewer-error[hidden] { display: none !important; }", css)
+
     def test_ui_exposes_all_studio_modes_and_controls(self):
         html = (STATIC / "index.html").read_text(encoding="utf-8")
         for token in (
