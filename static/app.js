@@ -1,80 +1,293 @@
 const $=s=>document.querySelector(s);
 const viewer=$("#carViewer");
-let modelUrl=viewer.getAttribute("src"),modelLabel="Porsche 911 Carrera 4S (Coupe preview)",currentTab="paint",catalogue=[],selectedCarId="generic-coupe";
-let config={bodyColor:"#b8c5d4",finish:"0.15",metallic:.65,roughness:.24,glassTint:"#6d8296",wheelColor:"#171a20"};
+let modelUrl=viewer.getAttribute("src"),modelLabel="Porsche 911 Carrera 4S (Coupe preview)",currentMode="exterior",currentTab="paint",catalogue=[],selectedCarId="generic-coupe";
+const defaultConfig={
+ bodyColor:"#b8c5d4",finish:"0.15",metallic:.65,roughness:.24,
+ trimColor:"#1f242b",trimMetallic:.45,trimRoughness:.35,
+ wheelColor:"#171a20",wheelMetallic:.78,wheelRoughness:.26,tyreColor:"#1b1e23",
+ glassTint:"#6d8296",glassOpacity:.65,
+ headlightColor:"#f5f9ff",taillightColor:"#cc1d24",
+ seatColor:"#8f1d24",seatRoughness:.58,
+ cabinColor:"#20242b",cabinAccentColor:"#4a505a",
+ carpetColor:"#181a1f",
+ carbonColor:"#22262e",carbonRoughness:.32
+};
+let config={...defaultConfig};
+const EXTERIOR_TABS=[["paint","PAINT"],["trim","TRIM"],["wheels","WHEELS"],["glass","GLASS"],["lights","LIGHTS"]];
+const INTERIOR_TABS=[["seats","SEATS"],["cabin","CABIN"],["carpet","CARPET"],["carbon","CARBON"]];
 const defaultUrl="/assets/cars/coupe.glb";
 function hexRgb(hex){return [1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255)}
 function materials(){return viewer.model?.materials||[]}
+function matchMaterials(pred){return materials().filter(m=>pred(m.name||""));}
 function findBodyMaterials(){
- const mats=materials();
  const exclude=/glass|window|windshield|tyre|tire|rubber|plastic|trim|chrome|wheel|rim|alloy|disc|brake|caliper|lamp|light|taillight|headlight|projector|signal|interior|seat|leather|carpet|dashboard|floormat|logo|badge|license|carbon|intake|void|mechanical|hardware|dome/i;
- const explicit=mats.filter(m=>/paint|body_color|bodycolor|car_paint|carpaint/i.test(m.name||"")&&!exclude.test(m.name||""));
+ const explicit=matchMaterials(n=>/paint|body_color|bodycolor|car_paint|carpaint/i.test(n)&&!exclude.test(n));
  if(explicit.length)return explicit;
- return mats.filter(m=>!exclude.test(m.name||"")&&!/metal/i.test(m.name||""));
+ return matchMaterials(n=>!exclude.test(n)&&!/metal/i.test(n));
 }
-function applyBody(){
- if(!viewer.model)return;
+function findTrimMaterials(){
+ return matchMaterials(n=>/trim|plastic|chrome|metal_chrome|m_chrome|m_black|brushed/i.test(n)&&!/paint|glass|window|light|lamp|wheel|rim|alloy|disc|tire|tyre|interior|seat|leather|carpet/i.test(n));
+}
+function findWheelMaterials(){
+ return matchMaterials(n=>/wheel|rim|alloy|disc|metal_gray/i.test(n)&&!/brake|disc_pad|interior|dash/i.test(n));
+}
+function findTyreMaterials(){
+ return matchMaterials(n=>/tyre|tire|rubber/i.test(n));
+}
+function findGlassMaterials(){
+ return matchMaterials(n=>/glass|window|windshield/i.test(n)&&!/light|lamp|taillight|headlight|projector|signal/i.test(n));
+}
+function findHeadlightMaterials(){
+ return matchMaterials(n=>/light_white|projector_glass|headlight|m_lights|^lights$/i.test(n));
+}
+function findTaillightMaterials(){
+ return matchMaterials(n=>/light_red|taillight|tail_light|brakelight|turn_signal/i.test(n));
+}
+function findSeatMaterials(){
+ return matchMaterials(n=>/leather|seat|upholstery|alcantara/i.test(n));
+}
+function findCabinMaterials(){
+ return matchMaterials(n=>/interior|dashboard|dash|console|cabin|door_panel/i.test(n));
+}
+function findCarpetMaterials(){
+ return matchMaterials(n=>/carpet|floormat|floor_mat/i.test(n));
+}
+function findCarbonMaterials(){
+ return matchMaterials(n=>/carbon/i.test(n));
+}
+function setPbrColor(mats,hex,alpha=1,metallic=null,roughness=null){
+ let count=0;
+ for(const m of mats){
+  const p=m.pbrMetallicRoughness;
+  try{
+   p.setBaseColorFactor([...hexRgb(hex),alpha]);
+   if(metallic!==null)p.setMetallicFactor(Number(metallic));
+   if(roughness!==null)p.setRoughnessFactor(Number(roughness));
+   count++;
+  }catch(e){}
+ }
+ return count;
+}
+function applyBody(quiet=false){
+ if(!viewer.model)return 0;
  const targets=findBodyMaterials();
- let count=0;
- for(const m of targets){
-   const p=m.pbrMetallicRoughness;
-   try{p.setBaseColorFactor([...hexRgb(config.bodyColor),1]);p.setMetallicFactor(Number(config.metallic));p.setRoughnessFactor(Number(config.roughness));count++}catch(e){}
- }
- $("#notice").textContent=count?`Paint applied to ${count} body material(s): ${targets.map(m=>m.name||"unnamed").join(", ")}.`:"Model loaded. No editable body material was detected.";
+ const count=setPbrColor(targets,config.bodyColor,1,config.metallic,config.roughness);
+ if(!quiet)$("#notice").textContent=count?`Body paint applied to: ${targets.map(m=>m.name||"unnamed").join(", ")}.`:"No editable body material detected in this model.";
+ return count;
 }
-function applyGlass(){
- if(!viewer.model)return;
- let count=0;
- for(const m of materials()){
-   const name=m.name||"";
-   if(/glass|window|windshield/i.test(name)&&!/light|lamp|taillight|headlight|projector|signal/i.test(name)){
-     try{m.pbrMetallicRoughness.setBaseColorFactor([...hexRgb(config.glassTint),.65]);count++}catch(e){}
-   }
- }
- $("#notice").textContent=count?`Glass tint applied to ${count} glass material(s).`:"No glass material names found. This model may use combined materials.";
+function applyTrim(quiet=false){
+ if(!viewer.model)return 0;
+ const targets=findTrimMaterials();
+ const count=setPbrColor(targets,config.trimColor,1,config.trimMetallic,config.trimRoughness);
+ if(!quiet)$("#notice").textContent=count?`Exterior trim updated on: ${targets.map(m=>m.name||"unnamed").join(", ")}.`:"No separate exterior trim/chrome material found in this model.";
+ return count;
 }
-function applyWheels(){
- if(!viewer.model)return;
+function applyGlass(quiet=false){
+ if(!viewer.model)return 0;
+ const targets=findGlassMaterials();
+ const count=setPbrColor(targets,config.glassTint,Number(config.glassOpacity));
+ if(!quiet)$("#notice").textContent=count?`Glass tint applied to ${count} material(s).`:"No glass material names found. This model may use combined materials.";
+ return count;
+}
+function applyWheels(quiet=false){
+ if(!viewer.model)return 0;
+ const rimCount=setPbrColor(findWheelMaterials(),config.wheelColor,1,config.wheelMetallic,config.wheelRoughness);
+ const tyreCount=setPbrColor(findTyreMaterials(),config.tyreColor,1,0.05,0.88);
+ if(!quiet)$("#notice").textContent=(rimCount||tyreCount)?`Updated ${rimCount} rim material(s) and ${tyreCount} tyre material(s).`:"No separately named wheel/tyre materials found in this model.";
+ return rimCount+tyreCount;
+}
+function applyLights(quiet=false){
+ if(!viewer.model)return 0;
+ const front=setPbrColor(findHeadlightMaterials(),config.headlightColor,0.92,0.1,0.08);
+ const rear=setPbrColor(findTaillightMaterials(),config.taillightColor,0.9,0.1,0.12);
+ if(!quiet)$("#notice").textContent=(front||rear)?`Updated ${front} headlight and ${rear} taillight material(s).`:"No separately named light materials found in this model.";
+ return front+rear;
+}
+function applySeats(quiet=false){
+ if(!viewer.model)return 0;
+ const targets=findSeatMaterials();
+ const count=setPbrColor(targets,config.seatColor,1,0.04,config.seatRoughness);
+ if(!quiet)$("#notice").textContent=count?`Seat/leather upholstery updated on: ${targets.map(m=>m.name||"unnamed").join(", ")}.`:"This model has no separate seat/leather materials. Try the Ferrari 458 (supercar) for full interior customization.";
+ return count;
+}
+function applyCabin(quiet=false){
+ if(!viewer.model)return 0;
+ const targets=findCabinMaterials();
  let count=0;
- for(const m of materials())if(/wheel|rim|alloy|disc/i.test(m.name||"")){try{m.pbrMetallicRoughness.setBaseColorFactor([...hexRgb(config.wheelColor),1]);count++}catch(e){}}
- $("#notice").textContent=count?`Wheel finish applied to ${count} wheel material(s).`:"No separately named wheel materials found in this model.";
+ targets.forEach((m,i)=>{
+  const hex=/light/i.test(m.name||"")?config.cabinAccentColor:config.cabinColor;
+  count+=setPbrColor([m],hex,1,0.08,0.68);
+ });
+ if(!quiet)$("#notice").textContent=count?`Cabin/dashboard trim updated on: ${targets.map(m=>m.name||"unnamed").join(", ")}.`:"This model has no separate interior cabin materials. Try the Ferrari 458 (supercar).";
+ return count;
+}
+function applyCarpet(quiet=false){
+ if(!viewer.model)return 0;
+ const targets=findCarpetMaterials();
+ const count=setPbrColor(targets,config.carpetColor,1,0.0,0.95);
+ if(!quiet)$("#notice").textContent=count?`Carpet/floor mats updated on: ${targets.map(m=>m.name||"unnamed").join(", ")}.`:"This model has no separate carpet/floor-mat materials.";
+ return count;
+}
+function applyCarbon(quiet=false){
+ if(!viewer.model)return 0;
+ const targets=findCarbonMaterials();
+ const count=setPbrColor(targets,config.carbonColor,1,0.35,config.carbonRoughness);
+ if(!quiet)$("#notice").textContent=count?`Carbon accent trim updated on: ${targets.map(m=>m.name||"unnamed").join(", ")}.`:"This model has no separate carbon fiber materials.";
+ return count;
+}
+function swatchRow(targetId,colors){
+ return `<div class="mini-swatches">${colors.map(([hex,label])=>`<button type="button" class="mini-swatch" data-fill="${targetId}" data-hex="${hex}" style="--swatch:${hex}" title="${escapeHtml(label)}"></button>`).join("")}</div>`;
+}
+function updateZoneStatus(){
+ const host=$("#zoneStatus");if(!host)return;
+ if(!viewer.model){host.className="zone-status";host.textContent="Loading model materials…";return;}
+ if(currentMode==="exterior"){
+  const parts=[
+   findBodyMaterials().length?"Paint":null,
+   findTrimMaterials().length?"Trim":null,
+   (findWheelMaterials().length||findTyreMaterials().length)?"Wheels":null,
+   findGlassMaterials().length?"Glass":null,
+   (findHeadlightMaterials().length||findTaillightMaterials().length)?"Lights":null
+  ].filter(Boolean);
+  host.className=parts.length?"zone-status supported":"zone-status";
+  host.textContent=parts.length?`Exterior editable: ${parts.join(" · ")}`:"No separate exterior materials detected.";
+ }else{
+  const parts=[
+   findSeatMaterials().length?"Seats":null,
+   findCabinMaterials().length?"Cabin":null,
+   findCarpetMaterials().length?"Carpet":null,
+   findCarbonMaterials().length?"Carbon":null
+  ].filter(Boolean);
+  host.className=parts.length?"zone-status supported":"zone-status";
+  if(parts.length){
+   host.innerHTML=`Interior editable: <b>${escapeHtml(parts.join(" · "))}</b>`;
+  }else{
+   host.innerHTML=`This preview is an exterior shell with no separate cabin materials.<button type="button" id="loadFerrariInterior">LOAD FERRARI 458 (FULL INTERIOR)</button>`;
+   $("#loadFerrariInterior")?.addEventListener("click",()=>{
+    selectedCarId="hyper";
+    loadModel("/assets/cars/supercar.glb","Ferrari 458 Italia · Full Interior","GLB · DRACO");
+   });
+  }
+ }
+}
+function renderTabs(){
+ const host=$("#tabs");if(!host)return;
+ const list=currentMode==="interior"?INTERIOR_TABS:EXTERIOR_TABS;
+ host.classList.toggle("interior-tabs",currentMode==="interior");
+ host.innerHTML=list.map(([id,label])=>`<button type="button" class="tab ${id===currentTab?"active":""}" data-tab="${id}">${label}</button>`).join("");
+ host.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>setTab(b.dataset.tab)));
+}
+function setMode(mode){
+ currentMode=mode==="interior"?"interior":"exterior";
+ document.querySelectorAll("#modeSwitch .mode-btn").forEach(b=>{
+  const active=b.dataset.mode===currentMode;
+  b.classList.toggle("active",active);
+  b.setAttribute("aria-selected",String(active));
+ });
+ const allowed=(currentMode==="interior"?INTERIOR_TABS:EXTERIOR_TABS).map(([id])=>id);
+ if(!allowed.includes(currentTab))currentTab=allowed[0];
+ renderTabs();
+ updateZoneStatus();
+ setTab(currentTab);
 }
 function setTab(tab){
- currentTab=tab;document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("active",b.dataset.tab===tab));
+ currentTab=tab;
+ renderTabs();
+ updateZoneStatus();
  const panels={
- paint:`<div class="control-block"><label>BODY COLOUR</label><div class="color-line"><input type="color" id="bodyColor" value="${config.bodyColor}"><span id="colorHex">${config.bodyColor.toUpperCase()}</span></div></div><div class="control-block"><label>PAINT FINISH</label><select id="finish"><option value="0.15">Gloss</option><option value="0.65">Satin</option><option value="1">Matte</option><option value="0">Metallic</option></select></div><div class="control-block"><label>METALLIC</label><input id="metallic" type="range" min="0" max="1" step=".01" value="${config.metallic}"></div><div class="control-block"><label>ROUGHNESS</label><input id="roughness" type="range" min="0" max="1" step=".01" value="${config.roughness}"></div>`,
- wheels:`<div class="control-block"><label>WHEEL / RIM COLOUR</label><div class="color-line"><input type="color" id="wheelColor" value="${config.wheelColor}"><span>${config.wheelColor.toUpperCase()}</span></div></div><p class="hint">Wheel colour updates materials named wheel, rim or alloy. For wheel design and size swaps, import a model with separate wheel meshes.</p>`,
- glass:`<div class="control-block"><label>WINDOW TINT</label><div class="color-line"><input type="color" id="glassTint" value="${config.glassTint}"><span>${config.glassTint.toUpperCase()}</span></div></div><p class="hint">Applies to separate glass/window materials where available.</p>`,
- parts:`<div class="part-list"><div><b>Body kits / bumpers</b><span>Requires separate compatible meshes</span></div><div><b>Spoiler / wing</b><span>Requires spoiler mesh in imported model</span></div><div><b>Brakes / calipers</b><span>Requires separate brake meshes</span></div><div><b>Seats / interior</b><span>Requires named interior materials</span></div><div><b>Lights / exhaust / mirrors</b><span>Requires separate meshes or materials</span></div></div><p class="hint">This studio edits real model geometry/materials. It will not pretend a part has been changed if that part is absent from the imported model.</p>`
+  paint:`<div class="control-block"><label>BODY COLOUR</label><div class="color-line"><input type="color" id="bodyColor" value="${config.bodyColor}"><span id="colorHex">${config.bodyColor.toUpperCase()}</span></div>${swatchRow("bodyColor",[["#b8c5d4","Silver"],["#151922","Obsidian"],["#b3212d","Rosso Red"],["#164b80","Sapphire"],["#f1f0e8","Pearl"],["#d8f36a","Acid Lime"],["#1e4d38","British Green"]])}</div><div class="control-block"><label>PAINT FINISH</label><select id="finish"><option value="0.15">Gloss</option><option value="0.65">Satin</option><option value="1">Matte</option><option value="0">Metallic</option></select></div><div class="control-block"><label class="range-label"><span>METALLIC</span><b id="metallicVal">${Number(config.metallic).toFixed(2)}</b></label><input id="metallic" type="range" min="0" max="1" step=".01" value="${config.metallic}"></div><div class="control-block"><label class="range-label"><span>ROUGHNESS</span><b id="roughnessVal">${Number(config.roughness).toFixed(2)}</b></label><input id="roughness" type="range" min="0" max="1" step=".01" value="${config.roughness}"></div>`,
+  trim:`<div class="control-block"><label>AERO / CHROME / TRIM COLOUR</label><div class="color-line"><input type="color" id="trimColor" value="${config.trimColor}"><span id="trimColorHex">${config.trimColor.toUpperCase()}</span></div>${swatchRow("trimColor",[["#1f242b","Gloss Black"],["#525963","Gunmetal"],["#d4d8de","Brushed Silver"],["#8b6d43","Bronze"],["#d8f36a","Acid Accent"]])}</div><div class="control-block"><label class="range-label"><span>TRIM METALLIC</span><b id="trimMetallicVal">${Number(config.trimMetallic).toFixed(2)}</b></label><input id="trimMetallic" type="range" min="0" max="1" step=".01" value="${config.trimMetallic}"></div><div class="control-block"><label class="range-label"><span>TRIM ROUGHNESS</span><b id="trimRoughnessVal">${Number(config.trimRoughness).toFixed(2)}</b></label><input id="trimRoughness" type="range" min="0" max="1" step=".01" value="${config.trimRoughness}"></div><p class="hint">Updates separate trim, chrome, grille, and plastic materials.</p>`,
+  wheels:`<div class="control-block"><label>RIM / ALLOY COLOUR</label><div class="color-line"><input type="color" id="wheelColor" value="${config.wheelColor}"><span id="wheelColorHex">${config.wheelColor.toUpperCase()}</span></div>${swatchRow("wheelColor",[["#171a20","Stealth Black"],["#c9cfd6","Alloy Silver"],["#5d646e","Gunmetal"],["#947144","Bronze"],["#cfa63b","Rally Gold"]])}</div><div class="control-block"><label>TYRE RUBBER</label><div class="color-line"><input type="color" id="tyreColor" value="${config.tyreColor}"><span id="tyreColorHex">${config.tyreColor.toUpperCase()}</span></div></div><div class="control-block"><label class="range-label"><span>RIM ROUGHNESS</span><b id="wheelRoughnessVal">${Number(config.wheelRoughness).toFixed(2)}</b></label><input id="wheelRoughness" type="range" min="0" max="1" step=".01" value="${config.wheelRoughness}"></div>`,
+  glass:`<div class="control-block"><label>WINDOW TINT</label><div class="color-line"><input type="color" id="glassTint" value="${config.glassTint}"><span id="glassTintHex">${config.glassTint.toUpperCase()}</span></div>${swatchRow("glassTint",[["#9ec0d9","Clear Sky"],["#6d8296","Factory Tint"],["#2b333d","Smoked"],["#0e1116","Limo Black"],["#2e5446","Emerald UV"]])}</div><div class="control-block"><label class="range-label"><span>TINT OPACITY</span><b id="glassOpacityVal">${Math.round(config.glassOpacity*100)}%</b></label><input id="glassOpacity" type="range" min="0.2" max="0.95" step=".05" value="${config.glassOpacity}"></div>`,
+  lights:`<div class="control-block"><label>HEADLIGHTS / DRL</label><div class="color-line"><input type="color" id="headlightColor" value="${config.headlightColor}"><span id="headlightColorHex">${config.headlightColor.toUpperCase()}</span></div>${swatchRow("headlightColor",[["#f5f9ff","Xenon White"],["#93d5ff","Ice Blue"],["#ffd166","Warm Amber"],["#d8f36a","Track Lime"]])}</div><div class="control-block"><label>TAILLIGHTS</label><div class="color-line"><input type="color" id="taillightColor" value="${config.taillightColor}"><span id="taillightColorHex">${config.taillightColor.toUpperCase()}</span></div>${swatchRow("taillightColor",[["#cc1d24","Factory Red"],["#7a0e16","Cherry"],["#2d2426","Smoked Dark"]])}</div><p class="hint">Applies to separate headlight, projector, and taillight materials.</p>`,
+  seats:`<div class="control-block"><label>SEAT / LEATHER COLOUR</label><div class="color-line"><input type="color" id="seatColor" value="${config.seatColor}"><span id="seatColorHex">${config.seatColor.toUpperCase()}</span></div>${swatchRow("seatColor",[["#1b1d22","Obsidian"],["#8f1d24","Racing Red"],["#8c5a32","Saddle Tan"],["#b88952","Cognac"],["#e8dfd2","Ivory"],["#1f3554","Navy"]])}</div><div class="control-block"><label class="range-label"><span>LEATHER FINISH (MATTE ↔ GLOSS)</span><b id="seatRoughnessVal">${Number(config.seatRoughness).toFixed(2)}</b></label><input id="seatRoughness" type="range" min="0.25" max="0.95" step=".01" value="${config.seatRoughness}"></div><button type="button" class="secondary-btn" id="jumpInteriorCam">ZOOM TO COCKPIT</button>`,
+  cabin:`<div class="control-block"><label>DASHBOARD / DARK TRIM</label><div class="color-line"><input type="color" id="cabinColor" value="${config.cabinColor}"><span id="cabinColorHex">${config.cabinColor.toUpperCase()}</span></div>${swatchRow("cabinColor",[["#20242b","Charcoal"],["#121417","Jet Black"],["#3b2b20","Espresso"],["#242d3b","Slate Blue"]])}</div><div class="control-block"><label>UPPER CABIN / LIGHT TRIM</label><div class="color-line"><input type="color" id="cabinAccentColor" value="${config.cabinAccentColor}"><span id="cabinAccentColorHex">${config.cabinAccentColor.toUpperCase()}</span></div></div><button type="button" class="secondary-btn" id="jumpInteriorCam">ZOOM TO COCKPIT</button>`,
+  carpet:`<div class="control-block"><label>CARPET &amp; FLOOR MATS</label><div class="color-line"><input type="color" id="carpetColor" value="${config.carpetColor}"><span id="carpetColorHex">${config.carpetColor.toUpperCase()}</span></div>${swatchRow("carpetColor",[["#181a1f","Black"],["#3a3d42","Graphite"],["#5c1c22","Crimson"],["#5e4631","Mocha"]])}</div><button type="button" class="secondary-btn" id="jumpInteriorCam">ZOOM TO COCKPIT</button>`,
+  carbon:`<div class="control-block"><label>CARBON / CONSOLE ACCENT</label><div class="color-line"><input type="color" id="carbonColor" value="${config.carbonColor}"><span id="carbonColorHex">${config.carbonColor.toUpperCase()}</span></div>${swatchRow("carbonColor",[["#22262e","Raw Carbon"],["#14161a","Forged Black"],["#3f4652","Titanium Weave"],["#6b1d24","Red Carbon"]])}</div><div class="control-block"><label class="range-label"><span>CARBON CLEARCOAT ROUGHNESS</span><b id="carbonRoughnessVal">${Number(config.carbonRoughness).toFixed(2)}</b></label><input id="carbonRoughness" type="range" min="0.1" max="0.9" step=".01" value="${config.carbonRoughness}"></div>`
  };
- $("#tabContent").innerHTML=panels[tab];
- $("#tabContent").querySelectorAll("input[type=color]").forEach(el=>el.addEventListener("input",()=>{config[el.id]=el.value;if(el.id==="bodyColor"){const t=$("#colorHex");if(t)t.textContent=el.value.toUpperCase();applyBody()}if(el.id==="wheelColor")applyWheels();if(el.id==="glassTint")applyGlass()}));
- ["metallic","roughness"].forEach(id=>{const el=$("#"+id);if(el)el.addEventListener("input",()=>{config[id]=Number(el.value);applyBody()})});
- const finish=$("#finish");if(finish){finish.value=config.finish;finish.addEventListener("change",()=>{config.finish=finish.value;config.roughness=Number(finish.value);$("#roughness").value=config.roughness;applyBody()})}
+ $("#tabContent").innerHTML=panels[tab]||panels.paint;
+ const colorApply={
+  bodyColor:()=>applyBody(),
+  trimColor:()=>applyTrim(),
+  wheelColor:()=>applyWheels(),
+  tyreColor:()=>applyWheels(),
+  glassTint:()=>applyGlass(),
+  headlightColor:()=>applyLights(),
+  taillightColor:()=>applyLights(),
+  seatColor:()=>applySeats(),
+  cabinColor:()=>applyCabin(),
+  cabinAccentColor:()=>applyCabin(),
+  carpetColor:()=>applyCarpet(),
+  carbonColor:()=>applyCarbon()
+ };
+ $("#tabContent").querySelectorAll("input[type=color]").forEach(el=>el.addEventListener("input",()=>{
+  config[el.id]=el.value;
+  const hexEl=el.id==="bodyColor"?$("#colorHex"):$("#"+el.id+"Hex");
+  if(hexEl)hexEl.textContent=el.value.toUpperCase();
+  colorApply[el.id]?.();
+ }));
+ $("#tabContent").querySelectorAll("[data-fill]").forEach(btn=>btn.addEventListener("click",()=>{
+  const target=$("#"+btn.dataset.fill);if(!target)return;
+  target.value=btn.dataset.hex;
+  target.dispatchEvent(new Event("input"));
+ }));
+ const rangeBindings=[
+  ["metallic","metallicVal",v=>Number(v).toFixed(2),()=>applyBody()],
+  ["roughness","roughnessVal",v=>Number(v).toFixed(2),()=>applyBody()],
+  ["trimMetallic","trimMetallicVal",v=>Number(v).toFixed(2),()=>applyTrim()],
+  ["trimRoughness","trimRoughnessVal",v=>Number(v).toFixed(2),()=>applyTrim()],
+  ["wheelRoughness","wheelRoughnessVal",v=>Number(v).toFixed(2),()=>applyWheels()],
+  ["glassOpacity","glassOpacityVal",v=>`${Math.round(Number(v)*100)}%`,()=>applyGlass()],
+  ["seatRoughness","seatRoughnessVal",v=>Number(v).toFixed(2),()=>applySeats()],
+  ["carbonRoughness","carbonRoughnessVal",v=>Number(v).toFixed(2),()=>applyCarbon()]
+ ];
+ for(const [id,labelId,fmt,fn] of rangeBindings){
+  const el=$("#"+id);if(!el)continue;
+  el.addEventListener("input",()=>{
+   config[id]=Number(el.value);
+   const lbl=$("#"+labelId);if(lbl)lbl.textContent=fmt(el.value);
+   fn();
+  });
+ }
+ const finish=$("#finish");
+ if(finish){
+  finish.value=config.finish;
+  finish.addEventListener("change",()=>{
+   config.finish=finish.value;config.roughness=Number(finish.value);
+   if($("#roughness"))$("#roughness").value=config.roughness;
+   if($("#roughnessVal"))$("#roughnessVal").textContent=Number(config.roughness).toFixed(2);
+   applyBody();
+  });
+ }
+ $("#jumpInteriorCam")?.addEventListener("click",focusCockpit);
 }
-document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>setTab(b.dataset.tab)));
-document.querySelectorAll(".swatch").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll(".swatch").forEach(x=>x.classList.remove("active"));b.classList.add("active");config.bodyColor=b.dataset.color;setTab("paint");applyBody()}));
+function focusCockpit(){
+ viewer.cameraOrbit="145deg 78deg 1.15m";
+ viewer.fieldOfView="45deg";
+ viewer.jumpCameraToGoal();
+ $("#notice").textContent="Cockpit view active. Click RESET VIEW to return to the exterior.";
+}
+document.querySelectorAll("#modeSwitch .mode-btn").forEach(b=>b.addEventListener("click",()=>setMode(b.dataset.mode)));
+document.querySelectorAll(".swatch").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll(".swatch").forEach(x=>x.classList.remove("active"));b.classList.add("active");config.bodyColor=b.dataset.color;currentMode="exterior";setMode("exterior");setTab("paint");applyBody()}));
 function loadModel(url,name,format){
  if(modelUrl&&modelUrl.startsWith("blob:"))URL.revokeObjectURL(modelUrl);
  modelUrl=url;modelLabel=name;viewer.src=url;$("#modelName").textContent=name;$("#modelFormat").textContent=format;$("#vehicleTitle").textContent=name.toUpperCase().slice(0,35);
  $("#notice").textContent="Loading 3D model…";
 }
 viewer.addEventListener("load",()=>{
-  const hasPaint=findBodyMaterials().length>0;
-  const hasWheels=materials().some(m=>/wheel|rim|alloy|disc/i.test(m.name||""));
-  const hasGlass=materials().some(m=>/glass|window|windshield/i.test(m.name||"")&&!/light|lamp|taillight|headlight|projector|signal/i.test(m.name||""));
-  if(hasPaint)applyBody();
-  if(hasWheels)applyWheels();
-  if(hasGlass)applyGlass();
-  $("#notice").textContent=`Loaded ${modelLabel}. Editable parts: ${[hasPaint?"paint":null,hasWheels?"wheels":null,hasGlass?"glass":null].filter(Boolean).join(", ")||"none detected"}.`;
+  const extApplied=[applyBody(true)?"paint":null,applyTrim(true)?"trim":null,applyWheels(true)?"wheels":null,applyGlass(true)?"glass":null,applyLights(true)?"lights":null].filter(Boolean);
+  const intApplied=[applySeats(true)?"seats":null,applyCabin(true)?"cabin":null,applyCarpet(true)?"carpet":null,applyCarbon(true)?"carbon":null].filter(Boolean);
+  updateZoneStatus();
+  $("#notice").textContent=`Loaded ${modelLabel}. Exterior: ${extApplied.join(", ")||"none"}. Interior: ${intApplied.join(", ")||"none"}.`;
 });
 viewer.addEventListener("error",()=>{$("#notice").textContent="Demo model could not be reached. Upload a local GLB/GLTF model to continue."});
 $("#modelFile").addEventListener("change",e=>{const file=e.target.files[0];if(!file)return;if(!/\.(glb|gltf)$/i.test(file.name)){alert("Please choose a .GLB or .GLTF file.");return;}const url=URL.createObjectURL(file);loadModel(url,file.name,file.name.split(".").pop().toUpperCase());$("#modelPreset").value="upload";});
 $("#modelPreset").addEventListener("change",e=>{if(e.target.value==="upload")$("#modelFile").click()});
 const dz=$("#dropZone");["dragenter","dragover"].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.add("dragging")}));["dragleave","drop"].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.remove("dragging")}));dz.addEventListener("drop",e=>{const file=e.dataTransfer.files[0];if(file){const dt=new DataTransfer();dt.items.add(file);$("#modelFile").files=dt.files;$("#modelFile").dispatchEvent(new Event("change"))}});
+$("#interiorCam")?.addEventListener("click",focusCockpit);
 $("#resetCamera").onclick=()=>{viewer.cameraOrbit="35deg 75deg auto";viewer.fieldOfView="30deg";viewer.jumpCameraToGoal()};
 $("#fullscreen").onclick=()=>{$("#viewerWrap").requestFullscreen?.()};
-$("#resetBuild").onclick=()=>{config={bodyColor:"#b8c5d4",finish:"0.15",metallic:.65,roughness:.24,glassTint:"#6d8296",wheelColor:"#171a20"};setTab("paint");applyBody();applyWheels();applyGlass()};
+$("#resetBuild").onclick=()=>{config={...defaultConfig};setTab(currentTab);applyBody(true);applyTrim(true);applyWheels(true);applyGlass(true);applyLights(true);applySeats(true);applyCabin(true);applyCarpet(true);applyCarbon(true);$("#notice").textContent="All exterior and interior modifications reset to defaults.";};
 function snapshot(){return {name:modelLabel,car_id:selectedCarId,modelUrl:modelUrl.startsWith("blob:")?"LOCAL_UPLOAD":modelUrl,config:{...config},savedAt:new Date().toISOString()}}
 $("#saveBuild").onclick=async()=>{const name=prompt("Name this configuration",modelLabel+" Custom");if(name===null)return;const data=snapshot();data.name=name;try{const r=await fetch("/api/builds",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name,car_id:selectedCarId,config:data})});if(!r.ok)throw new Error("Save failed");await garage();$("#notice").textContent="Configuration saved to your local garage."}catch(e){localSave(data);$("#notice").textContent="Saved in this browser. Backend save was unavailable."}};
 function localSave(item){const all=JSON.parse(localStorage.getItem("automod-builds")||"[]");all.unshift(item);localStorage.setItem("automod-builds",JSON.stringify(all))}
@@ -244,4 +457,4 @@ function initTheme(){
 }
 initTheme();
 initCatalogue();
-setTab("paint");loadProfile();garage();
+setMode("exterior");loadProfile();garage();
