@@ -29,6 +29,17 @@ class ExteriorInteriorModTests(unittest.TestCase):
         self.assertIn("[hidden] { display: none !important; }", css)
         self.assertIn(".viewer-error[hidden] { display: none !important; }", css)
 
+    def test_concept_orientation_and_hinge_directions_are_correct(self):
+        studio_js = (STATIC / "studio.js").read_text(encoding="utf-8")
+        # Must NOT double-rotate CarConcept.glb (BodyUnderside already bakes Z-up -> Y-up)
+        self.assertNotIn("isConceptZUp", studio_js)
+        # Verify outward door swings and upward hood/hatch lifts in BodyUnderside local space
+        self.assertIn("new THREE.Euler(0, 0, -1.02)", studio_js)
+        self.assertIn("new THREE.Euler(0, 0, 1.02)", studio_js)
+        self.assertIn("new THREE.Euler(0.78, 0, 0)", studio_js)
+        self.assertIn("new THREE.Euler(0.84, 0, 0)", studio_js)
+        self.assertIn("box.max.y, box.max.z", studio_js)
+
     def test_ui_exposes_all_studio_modes_and_controls(self):
         html = (STATIC / "index.html").read_text(encoding="utf-8")
         for token in (

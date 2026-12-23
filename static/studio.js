@@ -352,24 +352,24 @@ export function createAutoModStudio(container, callbacks = {}) {
       };
     };
 
-    // Khronos CarConcept.glb — exact native hinge pivots!
+    // Khronos CarConcept.glb — exact native hinge pivots (BodyUnderside local space: +X=left, +Y=rear, +Z=up).
     if (byName.has('BodyDoorLColor1')) {
-      addHinge('doorL', byName.get('BodyDoorLColor1'), 'Driver Door (L)', new THREE.Euler(0, 0, 1.02));
+      addHinge('doorL', byName.get('BodyDoorLColor1'), 'Driver Door (L)', new THREE.Euler(0, 0, -1.02));
     }
     if (byName.has('BodyDoorRColor1')) {
-      addHinge('doorR', byName.get('BodyDoorRColor1'), 'Passenger Door (R)', new THREE.Euler(0, 0, -1.02));
+      addHinge('doorR', byName.get('BodyDoorRColor1'), 'Passenger Door (R)', new THREE.Euler(0, 0, 1.02));
     }
     if (byName.has('BodyHood')) {
-      addHinge('hood', byName.get('BodyHood'), 'Front Hood / Engine Bay', new THREE.Euler(-0.78, 0, 0));
+      addHinge('hood', byName.get('BodyHood'), 'Front Hood / Engine Bay', new THREE.Euler(0.78, 0, 0));
     }
     if (byName.has('InteriorRearHatch')) {
-      // Pivot around its rear/top hinge edge using a dedicated wrapper group
+      // Pivot around its front/roof hinge edge (max.y, max.z since world rear is -Z)
       const hatch = byName.get('InteriorRearHatch');
       const rearWin = byName.get('BodyRearwindow');
       const hatchParent = hatch.parent;
       if (hatchParent) {
         const box = new THREE.Box3().setFromObject(hatch);
-        const hingeWorld = new THREE.Vector3((box.min.x + box.max.x) / 2, box.max.y, box.min.z);
+        const hingeWorld = new THREE.Vector3((box.min.x + box.max.x) / 2, box.max.y, box.max.z);
         const hingeLocal = hatchParent.worldToLocal(hingeWorld.clone());
         // Build pivot inside hatchParent matching parent space
         const pivot = new THREE.Group();
@@ -379,7 +379,7 @@ export function createAutoModStudio(container, callbacks = {}) {
         pivot.updateMatrixWorld(true);
         pivot.attach(hatch);
         if (rearWin && rearWin.parent === hatchParent) pivot.attach(rearWin);
-        addHinge('trunk', pivot, 'Rear Hatch / Trunk', new THREE.Euler(-0.82, 0, 0));
+        addHinge('trunk', pivot, 'Rear Hatch / Trunk', new THREE.Euler(0.84, 0, 0));
       }
     }
     if (byName.has('BodyRoofPanel')) {
@@ -388,8 +388,8 @@ export function createAutoModStudio(container, callbacks = {}) {
         'sunroof',
         roof,
         'Sunroof / Roof Panel',
-        new THREE.Euler(0.12, 0, 0),
-        new THREE.Vector3(0, 0.42, 0.22)
+        new THREE.Euler(0.08, 0, 0),
+        new THREE.Vector3(0, 0.48, 0.06)
       );
     }
 
@@ -1080,11 +1080,12 @@ export function createAutoModStudio(container, callbacks = {}) {
         }
       });
 
-      // Auto-orient Z-up models (e.g. Khronos CarConcept.glb) to Three.js Y-up
+      // Keep glTF models in their native Y-up space (CarConcept.glb already bakes Z-up -> Y-up in BodyUnderside.matrix).
+      // Only rotate if a user-imported file is genuinely Z-up (Z is the shortest axis AND much smaller than Y).
       const rawBox = new THREE.Box3().setFromObject(currentModel);
       const rawSize = rawBox.getSize(new THREE.Vector3());
-      const isConceptZUp = Boolean(currentModel.getObjectByName('BodyUnderside') && currentModel.getObjectByName('BodyHood'));
-      if (isConceptZUp || (rawSize.z < rawSize.y * 0.8 && rawSize.y > rawSize.x * 1.3)) {
+      const looksUnconvertedZUp = rawSize.z > 0 && rawSize.z < rawSize.y * 0.65 && rawSize.z < rawSize.x * 0.85;
+      if (looksUnconvertedZUp) {
         currentModel.rotation.x = -Math.PI / 2;
       }
 
@@ -1101,7 +1102,7 @@ export function createAutoModStudio(container, callbacks = {}) {
         size = box.getSize(new THREE.Vector3());
       }
 
-      // Center X/Z at origin and seat tires squarely on floor y = 0
+      // Center X/Z at origin and seat all 4 tires squarely on floor y = 0
       const center = box.getCenter(new THREE.Vector3());
       currentModel.position.set(-center.x, -box.min.y, -center.z);
       modelMount.add(currentModel);
@@ -1120,7 +1121,7 @@ export function createAutoModStudio(container, callbacks = {}) {
         if (hlZ === null && /headlight|frontlight/i.test(n)) hlZ = c.z;
         if (tlZ === null && /taillight|lights_red/i.test(n)) tlZ = c.z;
       });
-      const frontZ = (hlZ !== null && tlZ !== null) ? (hlZ >= tlZ ? 1 : -1) : (isConceptZUp ? 1 : 1);
+      const frontZ = (hlZ !== null && tlZ !== null) ? (hlZ >= tlZ ? 1 : -1) : 1;
 
       carBounds = { center: finalCenter, size: finalSize, frontZ };
       materialsCache = collectMaterials(currentModel);
