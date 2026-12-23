@@ -17,44 +17,74 @@ def glb_materials(path: Path) -> list[str]:
 
 
 class ExteriorInteriorModTests(unittest.TestCase):
-    def test_ui_exposes_exterior_and_interior_modes(self):
+    def test_index_is_offline_with_local_threejs_importmap(self):
+        html = (STATIC / "index.html").read_text(encoding="utf-8")
+        self.assertNotIn("ajax.googleapis.com", html)
+        self.assertIn('type="importmap"', html)
+        self.assertIn("/vendor/three/build/three.module.min.js", html)
+        self.assertIn('src="/app.js"', html)
+
+    def test_ui_exposes_all_studio_modes_and_controls(self):
         html = (STATIC / "index.html").read_text(encoding="utf-8")
         for token in (
             'id="modeSwitch"',
             'data-mode="exterior"',
             'data-mode="interior"',
+            'data-mode="lights"',
+            'data-mode="open"',
             'data-mode="leds"',
+            'id="cameraBar"',
+            'id="undoBtn"',
+            'id="redoBtn"',
             'id="zoneStatus"',
             'id="rotateToggle"',
             'id="interiorCam"',
             'id="xrayToggle"',
             'id="placementBanner"',
+            'id="threeCanvasHost"',
         ):
             with self.subTest(token=token):
                 self.assertIn(token, html)
 
-        js = (STATIC / "app.js").read_text(encoding="utf-8")
+        studio_js = (STATIC / "studio.js").read_text(encoding="utf-8")
         for fn in (
-            "applyBody",
-            "applyTrim",
-            "applyWheels",
-            "applyGlass",
-            "applyLights",
-            "applySeats",
-            "applyCabin",
-            "applyCarpet",
-            "applyCarbon",
-            "focusCockpit",
-            "focusInteriorPart",
-            "setXrayGlass",
-            "pulseMaterials",
-            "renderLedHotspots",
-            "addLed",
-            "addLedKit",
-            "setPlacementMode",
+            "createAutoModStudio",
+            "detectOpenables",
+            "buildLightingRig",
+            "syncLightingState",
+            "applyAftermarketParts",
+            "setCameraView",
+            "rebuildCustomLeds",
+            "UnrealBloomPass",
+            "RoomEnvironment",
+            "DRACOLoader",
+            "KTX2Loader",
         ):
-            with self.subTest(fn=fn):
-                self.assertIn(f"function {fn}", js)
+            with self.subTest(studio_token=fn):
+                self.assertIn(fn, studio_js)
+
+    def test_flagship_concept_has_openables_engine_and_interior(self):
+        raw = (STATIC / "assets" / "cars" / "concept.glb").read_bytes()
+        json_len = struct.unpack_from("<I", raw, 12)[0]
+        gltf = json.loads(raw[20 : 20 + json_len].decode("utf-8"))
+        nodes = {n.get("name", "") for n in gltf.get("nodes", [])}
+        for req in (
+            "BodyDoorLColor1",
+            "BodyDoorRColor1",
+            "BodyHood",
+            "InteriorRearHatch",
+            "BodyRoofPanel",
+            "Engine",
+            "InteriorSeatsColor1",
+            "InteriorSteeringWheel01",
+            "InteriorDashMid",
+            "InteriorPedalAccel",
+            "BodyHeadlights",
+            "BodyTaillights",
+            "BodyTurnsignalsRear",
+        ):
+            with self.subTest(node=req):
+                self.assertIn(req, nodes)
 
     def test_supercar_supports_full_interior_material_editing(self):
         mats = glb_materials(STATIC / "assets" / "cars" / "supercar.glb")
